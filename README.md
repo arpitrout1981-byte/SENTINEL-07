@@ -1,1 +1,62 @@
-# SENTINEL-07
+# SENTINEL 07 / Lost Signal
+
+A playable portfolio for **Arpit Rout**, a cybersecurity student, robotics builder and FPV pilot at ITER, Siksha ‘O’ Anusandhan in Bhubaneswar.
+
+![Original key art of the quad in Hangar 07](public/hangar.webp)
+
+## Run it locally
+
+Use **Node.js 24 LTS** with npm. From the repository root run
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the address printed by Vite. Run the tests and preview the optimized build with
+
+```sh
+npm test
+npm run build
+npm run preview
+```
+
+The static site lives in `dist/`. Deploy that folder at the root of a static host. No server, API keys, external fonts, analytics, account or database are needed. The website and repository have independent deployment histories. Uploading source alone does not update the live site.
+
+## Choose a route
+
+- **Start mission** flies FALCON-07 through three gates. Hover over the marked rover until the docking sequence starts. Drive TITAN-07 along the ramp, through the tunnel, and activate the relay. Use the timestamps and sequence numbers in AEGIS to choose a current backup feed. Guide flight and Guide drive can handle the approach.
+- **View portfolio** opens the HTML portfolio without loading the game. Direct links work with `#about`, `#security`, `#robotics`, `#fpv`, `#achievements`, `#studio` and `#contact`.
+- **Free flight** gives access to all seven exhibits. Open the island map to choose a destination, navigate there or travel instantly.
+- **Time trial** runs a six-gate circuit with three difficulty levels. Best times, settings and visited exhibits are saved in this browser only. Settings includes a local reset.
+- **Island map** also offers standalone rover and telemetry practice.
+
+## Controls
+
+| Action | Desktop | Touch |
+| --- | --- | --- |
+| Fly forward / back / strafe | W S A D | Right stick |
+| Climb / descend / yaw | Space Shift Q E | Left stick |
+| Drive / steer / brake | W S A D Space | Drive stick and brake |
+| Interact | F | Context action |
+| Camera / recover | C / R | Camera and reset buttons |
+| Map / pause | M / Escape | Map and pause buttons |
+
+## Change the content
+
+Start in `src/content.ts`. Keep the seven facility IDs and their order stable because map locations, saved visits and links refer to them. Edit the first-person copy, component details, contact URL and project facts there. The mission is fiction. Only add real achievements, competition results, photographs and certificates that you can verify and publish.
+
+For a new project, add its details under the relevant facility in the info array. To display a photo, put an optimized image you own under `public/projects/`, reference it with a path such as `/projects/rover.webp` in that facility's panel in `src/Exhibits.tsx`, and add descriptive alt text. To replace the opening image update `public/hangar.webp` and keep the subject on the right for the title. The current hangar illustration is AI-generated concept art. It is not documentary evidence of a physical build.
+
+## Code guide
+
+- `src/main.tsx` owns navigation, dialogs, input, preferences and the fixed-step simulation loop.
+- `src/sim.ts` implements vehicle movement, checkpoints, race gates, docking, guided travel and mission states. Motion is independent of React rendering.
+- `src/collision.ts` uses the Rapier WebAssembly engine directly for obstacle queries and proximity sensors.
+- `src/Island.tsx` builds original procedural models and a Three.js scene rendered with React Three Fiber. `src/software.tsx` projects the same geometry into Canvas 2D when WebGL is unavailable. `src/World.tsx` includes the low-detail radar fallback.
+- `src/Exhibits.tsx` contains the interactive exhibits, fictional telemetry lab and local command simulator. Commands are matched against a fixed list and never executed on a system.
+- `src/audio.ts` synthesizes mechanical effects after opt-in.
+- `tests/mission.mjs` exercises the simulation and Rapier without a browser.
+
+See [verification notes](TESTING.md) for the checks and limitations of this build.
+
