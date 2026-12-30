@@ -19,6 +19,7 @@ import {
   Map,
   MapPin,
   Play,
+  Clapperboard,
   Pause,
   Layers3,
   Drone,
@@ -42,6 +43,7 @@ import {
   defaults,
   identity,
   places,
+  sections,
   levels,
   clock,
   type Settings,
@@ -87,7 +89,7 @@ type Action = (
 import { read, save, updateRecord } from './records'
 const empty: RecordsData = { visited: [], best: {} }
 function hash() {
-  return places.find((p) => p.id === location.hash.slice(1))?.id || ''
+  return sections.find((p) => p.id === location.hash.slice(1))?.id || ''
 }
 function Panel({
   children,
@@ -215,6 +217,25 @@ function Hud({
     canAct =
       g.phase === 'drive' ? g.inZone(true) : g.phase === 'free' && g.near >= 0
   const transitioning = ['dock', 'restore'].includes(g.phase)
+  const touring = g.tour && g.guided && g.phase !== 'restore'
+  const chapter =
+    drive && g.p.z < -57
+      ? {
+          id: 'security',
+          name: 'Telemetry lab',
+          line: 'Compare packet times to find a stale sensor.',
+        }
+      : drive || g.phase === 'dock'
+        ? {
+            id: 'robotics',
+            name: 'Tracked rover',
+            line: 'Two motors steer by changing track speed.',
+          }
+        : {
+            id: 'fpv',
+            name: 'FPV build',
+            line: 'Blue props mark the front. Pink marks the rear.',
+          }
   if (!g.ready)
     return (
       <div className="load">
@@ -276,23 +297,25 @@ function Hud({
         <div>
           <b>TONY</b>{' '}
           <span>
-            {race
-              ? g.level + ' / ' + clock(g.elapsed)
-              : g.mode === 'free'
-                ? 'FREE FLIGHT'
-                : drive
-                  ? 'GROUND'
-                  : 'FLIGHT'}
+            {touring
+              ? 'GUIDED TOUR'
+              : race
+                ? g.level + ' / ' + clock(g.elapsed)
+                : g.mode === 'free'
+                  ? 'FREE FLIGHT'
+                  : drive
+                    ? 'GROUND'
+                    : 'FLIGHT'}
           </span>
         </div>
-        <strong aria-live="polite">{g.hint}</strong>
+        <strong aria-live="polite">{touring ? chapter.line : g.hint}</strong>
         {race && g.times.length > 0 && (
           <small>
             Split {g.times.length} · {clock(g.times.at(-1)!)}
           </small>
         )}
       </div>
-      {b && !transitioning && (
+      {b && !transitioning && !touring && (
         <div className="bearing">
           <Navigation
             size={18}
@@ -354,7 +377,18 @@ function Hud({
           {g.speed.toFixed(1)} m/s{' '}
           {drive ? '' : ' · ' + g.p.y.toFixed(1) + ' m ALT'}
         </span>
-        <button onClick={() => exhibit('about')}>View portfolio</button>
+        <button
+          className={touring ? 'chapter' : ''}
+          onClick={() => exhibit(touring ? chapter.id : 'about')}
+        >
+          {touring ? (
+            <>
+              {chapter.name} <Layers3 />
+            </>
+          ) : (
+            'View portfolio'
+          )}
+        </button>
         <button onClick={() => page('controls')}>
           <Gamepad2 size={18} /> Controls
         </button>
@@ -392,6 +426,7 @@ function App() {
     }
   }
   function visit(id: string) {
+    if (!places.some((p) => p.id === id)) return
     setRecords((old) => {
       if (old.visited.includes(id)) return old
       const v = { ...old, visited: [...old.visited, id] }
@@ -452,11 +487,18 @@ function App() {
     nav('')
     setBest(false)
   }
-  const launch: Action = (mode, level = 'Rookie', index, instant) => {
+  const launch = (
+    mode: Mode,
+    level: Level = 'Rookie',
+    index?: number,
+    instant?: boolean,
+    tour = false,
+  ) => {
     home()
     setRunId((id) => id + 1)
     clickFx(true)
     const sim = new Simulation(mode, level)
+    sim.tour = sim.guided = tour
     if (index !== undefined) sim.guideTo(index, instant)
     setGame(sim)
   }
@@ -703,6 +745,14 @@ function App() {
               </button>
             </div>
             <div className="extras">
+              <button
+                onClick={() =>
+                  launch('flight', undefined, undefined, false, true)
+                }
+              >
+                <Clapperboard /> Guided tour
+              </button>
+              <i />
               <button onClick={() => launch('free')}>
                 <Drone />
                 Free flight
@@ -765,6 +815,18 @@ function App() {
             <Portfolio
               id={section}
               select={exhibit}
+              demo={
+                g
+                  ? undefined
+                  : (mode) =>
+                      launch(
+                        mode,
+                        undefined,
+                        undefined,
+                        false,
+                        mode === 'flight',
+                      )
+              }
               lab={() => {
                 last.current = section
                 exhibit('')
@@ -818,16 +880,25 @@ function App() {
                 <Settings2 /> System
               </div>
               <h2>Settings</h2>
-              {(['sound', 'motion', 'assist'] as const).map((k, i) => (
-                <label key={k}>
-                  {['Sound effects', 'Reduced motion', 'Flight assist'][i]}
-                  <input
-                    type="checkbox"
-                    checked={prefs[k]}
-                    onChange={(e) => settings({ [k]: e.target.checked })}
-                  />
-                </label>
-              ))}
+              {(['sound', 'motion', 'assist', 'effects'] as const).map(
+                (k, i) => (
+                  <label key={k}>
+                    {
+                      [
+                        'Sound effects',
+                        'Reduced motion',
+                        'Flight assist',
+                        'Reflections and glow',
+                      ][i]
+                    }
+                    <input
+                      type="checkbox"
+                      checked={prefs[k]}
+                      onChange={(e) => settings({ [k]: e.target.checked })}
+                    />
+                  </label>
+                ),
+              )}
               <label>
                 Turn speed · {prefs.sensitivity.toFixed(1)}×
                 <input

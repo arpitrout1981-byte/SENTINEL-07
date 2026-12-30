@@ -21,8 +21,26 @@ export const course = [
 ]
 export const takeoff = pos(0, 4, 59),
   start = pos(-19, 6, 52)
-export const floor = (z: number) =>
-  Math.max(0, Math.min(1, (-z - 30) / 8, (46 + z) / 8)) * 1.6
+export const floor = (z: number, x = 0) =>
+  Math.abs(x) > 4.5
+    ? 0
+    : Math.max(0, Math.min(1, (-z - 30) / 8, (46 + z) / 8)) * 1.6
+// Four points of contact on the two tracks. Local forward is -Z.
+export function support(p: Point, yaw: number) {
+  const s = Math.sin(yaw),
+    c = Math.cos(yaw)
+  const height = (x: number, z: number) =>
+    floor(p.z + x * s + z * c, p.x + x * c - z * s)
+  const fl = height(-1.45, -1.72),
+    fr = height(1.45, -1.72),
+    bl = height(-1.45, 1.72),
+    br = height(1.45, 1.72)
+  return {
+    pitch: Math.atan((fl + fr - bl - br) / 6.88),
+    roll: Math.atan((fr + br - fl - bl) / 5.8),
+    y: Math.max(p.y, (fl + fr + bl + br) / 4),
+  }
+}
 export const pad = (i: number) =>
   pos(places[i].x, 3, places[i].z + (i === 3 ? -9 : 9))
 export const solids = [
@@ -87,6 +105,7 @@ export class Simulation {
   sticks = [0, 0, 0, 0]
   first = false
   guided = false
+  tour = false
   destination = -1
   gate = 0
   elapsed = 0
@@ -182,7 +201,7 @@ export class Simulation {
     this.phaseTime = 0
     this.clear()
     this.vel = pos(0, 0, 0)
-    this.speed = 0
+    this.speed = this.bank = this.tilt = 0
     this.rev++
   }
   recover() {
@@ -365,8 +384,8 @@ export class Simulation {
     for (const axis of ['x', 'z', 'y'] as const) {
       const before = p[axis]
       p[axis] += v[axis] * dt
-      if (d) p.y = floor(p.z)
-      else p.y = clamp(p.y, 0.84 + floor(p.z), 36)
+      if (d) p.y = floor(p.z, p.x)
+      else p.y = clamp(p.y, 0.84 + floor(p.z, p.x), 36)
       if (
         Math.abs(p.x) > (d ? 12 : 66) ||
         p.z < -102 ||
@@ -375,7 +394,7 @@ export class Simulation {
       ) {
         p[axis] = before
         v[axis] = 0
-        if (d) p.y = floor(p.z)
+        if (d) p.y = floor(p.z, p.x)
         if (!this.msg || this.msgTime < 0)
           this.notify('Obstacle · Steer clear or recover', 1)
       }

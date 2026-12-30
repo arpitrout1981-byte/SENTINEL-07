@@ -13,7 +13,16 @@ Run `npm test` with Node.js 24. The suite uses the same simulation and Rapier qu
 
 The production command type-checks TypeScript and bundles the app with Vite.
 
-## Browser review
+The camera suite projects the vehicle into landscape and portrait views at simulated render rates of 20, 30 and 60 frames per second. It checks wall clearance, reduced motion, first-person view, ramp width and chassis attitude. It also checks gallery files, unique deep links and map count. These synthetic rates are inputs to the tests.
+
+## Guided tour review
+
+- Captured the full approach to the telemetry exercise in landscape and portrait with the software renderer. The automated run reached the relay at 24.90 seconds of simulation time with Rapier enabled.
+- In desktop Chromium, opened the portfolio, followed Behind the mission, changed gallery frames, checked the repository URL and exercised all three track mixer presets and reset.
+- Started the guided route from the case study, opened the FPV exhibit, selected the flight controller in the exploded view and resumed. Confirmed the handover, security prompt, East fault, West backup, signal restoration and return to the portfolio.
+- The browser used Canvas. After that review, the software path gained adaptive resolution and simplified glow drawing. The GPU path uses separate shaders, lighting and instanced tread geometry. Hardware performance needs measurement on device.
+
+## Earlier browser review
 
 Reviewed in desktop Chromium with WebGL unavailable. The browser exercised the Canvas software projection, which shares the model, vehicle state and collision engine with the WebGL view. The lightweight radar was also exercised during development.
 
@@ -25,4 +34,3 @@ Reviewed in desktop Chromium with WebGL unavailable. The browser exercised the C
 ## Remaining verification
 
 Hardware-accelerated WebGL, sustained frame rates, physical touch and simultaneous joystick input on real devices, audio balance on speakers, full screen-reader review, and a manually flown complete race with a browser reload are unverified. Timing in the remote software-rendered preview was slow. The automated race and persistence checks exercise these systems independently. The performance goals of 60 FPS desktop and 30 FPS mobile remain targets.
-

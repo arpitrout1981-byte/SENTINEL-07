@@ -2,6 +2,10 @@ import { useState, type FormEvent } from 'react'
 import {
   Check,
   ChevronRight,
+  Code2,
+  Github,
+  Clapperboard,
+  ArrowUpRight,
   Copy,
   Cpu,
   Drone,
@@ -19,6 +23,8 @@ import {
 } from 'lucide-react'
 import {
   feeds,
+  sections,
+  gallery,
   identity,
   mix,
   parts,
@@ -30,6 +36,7 @@ import {
 import { type Simulation, type Mode } from './sim'
 const icons = [
   GraduationCap,
+  Code2,
   ShieldCheck,
   Wrench,
   Drone,
@@ -99,6 +106,35 @@ function RadioLab() {
         <RotateCcw />
         Centre sticks
       </button>
+      <div className="presets">
+        {(
+          [
+            ['Straight', 65, 0],
+            ['Pivot', 0, 70],
+            ['Arc', 60, 30],
+          ] as const
+        ).map(([title, d, s]) => (
+          <button
+            key={title}
+            aria-pressed={d === drive && s === steer}
+            onClick={() => {
+              D(d)
+              S(s)
+            }}
+          >
+            {title}
+          </button>
+        ))}
+      </div>
+      <p aria-live="polite">
+        {drive === 0 && steer === 0
+          ? 'Both tracks stopped.'
+          : speeds[0] * speeds[1] < 0
+            ? 'The tracks oppose each other. The rover turns tightly.'
+            : speeds[0] === speeds[1]
+              ? 'Equal track speeds keep the rover straight.'
+              : 'The faster track travels farther, curving the rover’s path.'}
+      </p>
     </div>
   )
 }
@@ -201,6 +237,13 @@ function Inspect() {
                       [0, 120, 240].map((r) => (
                         <ellipse
                           key={r}
+                          fill={
+                            index === 0
+                              ? x < 175
+                                ? '#68edff'
+                                : '#fb70ad'
+                              : '#344c61'
+                          }
                           cx="23"
                           cy="0"
                           rx="27"
@@ -212,6 +255,15 @@ function Inspect() {
                       <>
                         <rect x="-15" y="-12" width="30" height="24" rx="6" />
                         <ellipse cy="-9" rx="15" ry="5" />
+                        <ellipse cy="-10" rx="5" ry="2.5" fill="#081726" />
+                        {[-9, -3, 3, 9].map((x) => (
+                          <path
+                            key={x}
+                            stroke="#d78c41"
+                            strokeWidth={2}
+                            d={'M' + x + ' -1v8'}
+                          />
+                        ))}
                       </>
                     )}
                   </g>
@@ -224,7 +276,29 @@ function Inspect() {
                     transform={'translate(175 ' + (i * 39 + 11) + ')'}
                     d="M-52 0L0-14 52 0 52 6 0 20-52 6Z"
                   />
-                  <circle cx="175" cy={i * 39 + 11} r="6" fill="#0a1926" />
+                  <g transform={'translate(175 ' + (i * 39 + 11) + ')'}>
+                    <path d="M-19 0L0-6 19 0 0 6Z" fill="#0a1926" />
+                    {[-1, 1].map((sign) => (
+                      <g key={sign} transform={'scale(' + sign + ' 1)'}>
+                        <circle cx="42" r="2.6" fill="#d69f52" />
+                        <path
+                          d="M14 -5l9 -2 9 3M14 5l9 2 9-3"
+                          stroke="#dda74f"
+                          fill="none"
+                        />
+                      </g>
+                    ))}
+                    <text
+                      x="68"
+                      y="4"
+                      fill="#bfdceb"
+                      stroke="none"
+                      fontSize="12"
+                      fontFamily="monospace"
+                    >
+                      {['FC', 'ESC', 'RX'][i - 2]}
+                    </text>
+                  </g>
                 </>
               )}
             </g>
@@ -240,6 +314,7 @@ function Inspect() {
       <div className="partslist">
         {parts.map((p, i) => (
           <button
+            aria-pressed={i === index}
             className={i === index ? 'selected' : ''}
             key={i}
             onClick={() => pick(i)}
@@ -253,18 +328,45 @@ function Inspect() {
     </div>
   )
 }
+function FlightGallery() {
+  const [shot, setShot] = useState(1)
+  const [, file, caption] = gallery[shot]
+  return (
+    <div className="gallery">
+      <div className="still">
+        <img src={'/' + file + '.webp'} alt={caption} />
+        <span>IN ENGINE / 0{shot + 1}</span>
+      </div>
+      <div className="strip" aria-label="Scene selection">
+        {gallery.map(([name, img], i) => (
+          <button
+            key={img}
+            aria-pressed={shot === i}
+            onClick={() => setShot(i)}
+          >
+            <img alt="" src={'/' + img + '.webp'} />
+            {name}
+          </button>
+        ))}
+      </div>
+      <p aria-live="polite">{caption}</p>
+    </div>
+  )
+}
 export function Portfolio({
   id,
   select,
   lab,
+  demo,
 }: {
+  demo?: (mode: 'flight' | 'drive') => void
   id: string
   select: (id: string) => void
   lab: () => void
 }) {
   const [copied, copy] = useState(false)
-  const index = places.findIndex((p) => p.id === id),
-    place = places[index],
+  const index = sections.findIndex((p) => p.id === id),
+    place = sections[index],
     Icon = icons[index]
   return (
     <div className="portfolio">
@@ -273,7 +375,7 @@ export function Portfolio({
         Arpit Rout / Portfolio
       </div>
       <div className="tabs">
-        {places.map((p, i) => (
+        {sections.map((p, i) => (
           <button
             key={i}
             aria-current={p.id === id ? 'page' : undefined}
@@ -297,6 +399,24 @@ export function Portfolio({
               <p>{b}</p>
             </div>
           ))}
+          {demo && ['sentinel', 'fpv', 'robotics'].includes(id) && (
+            <button
+              className="btn primary"
+              onClick={() => demo(id === 'robotics' ? 'drive' : 'flight')}
+            >
+              {id === 'robotics' ? (
+                <>
+                  <Wrench />
+                  Drive the rover
+                </>
+              ) : (
+                <>
+                  <Clapperboard />
+                  Start guided tour
+                </>
+              )}
+            </button>
+          )}
           {id === 'security' && (
             <button className="btn primary" onClick={lab}>
               Try telemetry lab
@@ -312,6 +432,16 @@ export function Portfolio({
               Connect on LinkedIn
             </a>
           )}
+          {['contact', 'sentinel', 'about'].includes(id) && (
+            <a
+              className="repo-link"
+              href={identity.source}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Github /> View source <ArrowUpRight />
+            </a>
+          )}
         </article>
         <aside>
           {id === 'robotics' ? (
@@ -321,11 +451,26 @@ export function Portfolio({
           ) : id === 'fpv' ? (
             <Inspect />
           ) : id === 'about' ? (
-            <div className="bioart">
-              <div>
-                <span>AR</span>BHUBANESWAR / INDIA
+            <div className="feature">
+              <div className="bioart">
+                <div>
+                  <small>FEATURED PROJECT</small>
+                  <span>
+                    SENTINEL <em>07</em>
+                  </span>
+                </div>
               </div>
+              <button onClick={() => select('sentinel')}>
+                <Code2 /> Behind the mission <ChevronRight />
+              </button>
+              {demo && (
+                <button onClick={() => demo('flight')}>
+                  <Clapperboard /> Take the guided tour <ChevronRight />
+                </button>
+              )}
             </div>
+          ) : id === 'sentinel' ? (
+            <FlightGallery />
           ) : id === 'achievements' ? (
             <div className="poster medal">
               <Trophy />
@@ -359,10 +504,12 @@ export function Portfolio({
           {copied ? 'Link copied' : 'Copy link'}
         </button>
         <button
-          aria-label={'Next exhibit, ' + places[(index + 1) % 7].label}
-          onClick={() => select(places[(index + 1) % 7].id)}
+          aria-label={
+            'Next exhibit, ' + sections[(index + 1) % sections.length].label
+          }
+          onClick={() => select(sections[(index + 1) % sections.length].id)}
         >
-          {places[(index + 1) % 7].label}
+          {sections[(index + 1) % sections.length].label}
           <ChevronRight />
         </button>
       </div>

@@ -1,6 +1,8 @@
 import { useEffect, useMemo } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as T from 'three'
+import { chaseCamera } from './camera'
+import { scenery, runwayLights } from './coast'
 import { places } from './content'
 import {
   Simulation,
@@ -9,8 +11,8 @@ import {
   gateAngle,
   landing,
   clamp,
-  angle,
-  facing,
+  floor,
+  support,
   pad,
   solids,
 } from './sim'
@@ -33,8 +35,8 @@ export function build(g: Simulation, low: boolean) {
           ? new T.MeshBasicMaterial({ color })
           : new T.MeshStandardMaterial({
               color,
-              roughness: 0.7,
-              metalness: 0.18,
+              roughness: color === steel ? 0.42 : 0.68,
+              metalness: color === steel ? 0.67 : 0.18,
             }),
       )
     return cache.get(id)!
@@ -93,7 +95,7 @@ export function build(g: Simulation, low: boolean) {
   function batch(o: T.Group) {
     const map = new Map<string, T.Mesh[]>()
     for (const m of [...o.children])
-      if (m instanceof T.Mesh) {
+      if (m instanceof T.Mesh && !(m instanceof T.InstancedMesh)) {
         const key = m.geometry.uuid + m.material.uuid
         if (!map.has(key)) map.set(key, [])
         map.get(key)!.push(m)
@@ -141,62 +143,10 @@ export function build(g: Simulation, low: boolean) {
     return m
   }
   const ground = group(root)
-  const sky = new T.Mesh(
-    new T.SphereGeometry(480, 36, 22),
-    new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      vertexShader: `
- varying vec3 dir;
- void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec3 dir;
- void main(){
- vec3 d=normalize(dir);float h=max(d.y,0.);
- vec3 sky=mix(vec3(.97,.58,.35),vec3(.28,.43,.61),smoothstep(.0,.21,h));
- sky=mix(sky,vec3(.018,.063,.145),smoothstep(.12,.72,h));
- float sun=max(dot(d,normalize(vec3(.39,.083,-1.))),0.);
- sky+=vec3(.76,.38,.12)*pow(sun,65.)+vec3(1.,.8,.4)*smoothstep(.9994,.99955,sun);
- float clouds=sin(d.x*13.+d.z*4.+sin(d.y*78.))*sin(d.y*108.+d.x*8.);
- sky+=.024*clouds*(1.-smoothstep(.2,.65,h));
- gl_FragColor=vec4(sky,1.);}`,
-    }),
-  )
-  sky.renderOrder = -5
-  root.add(sky)
-  const water = new T.Mesh(
-    new T.PlaneGeometry(800, 800),
-    new T.ShaderMaterial({
-      uniforms: { uTime: { value: 0 } },
-      vertexShader: `varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `uniform float uTime;varying vec2 p;
- void main(){float f=sin(p.y*4.+sin(p.x*.52+uTime)*1.4+uTime)+sin(p.y*2.5-p.x*.14+uTime*.5);float sun=exp(-abs(p.x-.42*p.y)*.05);
- vec3 col=mix(vec3(.06,.18,.25),vec3(.42,.55,.62),.16*f+.33)+sun*vec3(.48,.24,.08)*(.6+.24*f);gl_FragColor=vec4(col,1.);}`,
-    }),
-  )
-  water.rotation.x = -pi / 2
-  water.position.y = -3
-  root.add(water)
   let seed = 42
   function rand() {
     seed = (seed * 16807) % 2147483647
     return seed / 2147483647
-  }
-  for (let i = 0; i < 98; i++) {
-    const a = rand() * pi * 2,
-      r = 160 + rand() * 94
-    const mountain = box(
-      ground,
-      Math.cos(a) * r,
-      -8,
-      Math.sin(a) * r,
-      28 + rand() * 31,
-      16 + rand() * 34,
-      38,
-      '#35445a',
-      false,
-      rock,
-    )
-    mountain.rotation.y = a
   }
   box(ground, 0, -2.6, -9, 139, 5, 192, '#374455')
   for (let i = 0; i < 160; i++) {
@@ -229,7 +179,29 @@ export function build(g: Simulation, low: boolean) {
         rand() > 0.5 ? '#455362' : '#424f5c',
       )
     }
-  box(ground, 0, 0, -7, 16, 0.08, 162, '#23303c')
+  const runway = box(ground, 0, 0, -7, 16, 0.08, 162, '#23303c')
+  const atmosphere = scenery(root, g, low, runway)
+  const reflections = low ? null : runwayLights(root)
+  // Paired touchdown markings and outboard safety stripes.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 5; i++)
+      box(
+        ground,
+        side * (1.55 + i * 0.72),
+        0.056,
+        48,
+        0.36,
+        0.014,
+        5,
+        '#b8c3c5',
+      )
+    for (let z = -73; z <= 60; z += 6)
+      box(ground, side * 7.69, 0.055, z, 0.13, 0.014, 5.3, '#c99562')
+    for (let z = -65; z < 60; z += 15) {
+      box(ground, side * 15, 0.0, z, 0.16, 0.03, 11, '#936345')
+      box(ground, side * 22, 0.0, z + 5.42, 14, 0.035, 0.18, '#936345')
+    }
+  }
   for (const s of [-1, 1]) {
     box(ground, s * 6, 0.056, -7, 0.14, 0.015, 160, '#dbd9c1')
     for (let j = -78; j < 74; j += 5) {
@@ -286,12 +258,35 @@ export function build(g: Simulation, low: boolean) {
     box(b, 0, h + 1.1, 0, 4, 2, 3, navy)
     box(b, 1, h + 2.6, 0, 0.13, 3, 0.13, steel)
     box(b, 1, h + 4, 0, 0.22, 0.26, 0.22, '#ff505f', true)
+    for (const s of [-1, 1]) {
+      box(b, 6.1 * s, h + 0.28, -3, 1.1, 0.56, 3.2, steel)
+      for (let k = 0; k < 5; k++)
+        box(b, 6.1 * s, h + 0.6, -4 + k * 0.5, 1.06, 0.11, 0.17, black)
+      rod(b, [s * 6.7, 0, 5.88], [s * 4.8, 2.35, 5.88], 0.18, steel)
+    }
     batch(b)
   }
   // Open maintenance hangar and the ramp leading into the tunnel
   for (const row of solids.slice(7)) {
     const [x, y, z, w, h, l] = row
     box(ground, x, y + h / 2, z, w, h, l, Math.abs(x) === 13 ? steel : navy)
+    if (h === 2) {
+      for (const side of [-1, 1]) {
+        box(
+          ground,
+          x + side * (w / 2 - 0.25),
+          1.015,
+          z,
+          0.12,
+          2.06,
+          l + 0.06,
+          steel,
+        )
+        box(ground, x, 0.24, z + (side * l) / 2, w, 0.19, 0.045, '#b6672d')
+        box(ground, x, 1.76, z + (side * l) / 2, w, 0.1, 0.045, '#b6672d')
+      }
+      sign(ground, 'CARGO  07', x, 1.05, z + l / 2 + 0.04, 1.24, 0.41, gold)
+    }
   }
   box(ground, 0, 8.45, 68, 27, 1, 11, navy)
   for (const s of [-1, 1])
@@ -430,6 +425,7 @@ export function build(g: Simulation, low: boolean) {
   })
   batch(ground)
   const drone = group(root),
+    discs: T.Mesh<T.CircleGeometry, T.MeshBasicMaterial>[] = [],
     rotors: T.Group[] = []
   box(drone, 0, 0, 0, 0.69, 0.34, 1.15, black)
   box(drone, 0, 0.21, 0, 0.75, 0.11, 1.23, steel)
@@ -443,6 +439,36 @@ export function build(g: Simulation, low: boolean) {
       box(drone, x, 0.125, z * 0.78, 0.34, 0.36, 0.34, steel, false, cy)
       box(drone, x, 0.18, z * 0.78, 0.354, 0.06, 0.354, color, true, cy)
       const r = group(drone, x, 0.33, z * 0.78)
+      box(drone, x, -0.09, z * 0.78, 0.28, 0.1, 0.28, navy, false, cy)
+      box(drone, x, 0.267, z * 0.78, 0.32, 0.05, 0.32, black, false, cy)
+      rod(
+        drone,
+        [x * 0.25, 0.105, 0.19 * z],
+        [0.93 * x, 0.125, 0.73 * z],
+        0.035,
+        '#d67029',
+      )
+      rod(
+        drone,
+        [x * 0.3, -0.087, 0.19 * z],
+        [0.96 * x, -0.085, 0.74 * z],
+        0.035,
+        steel,
+      )
+      const disc = new T.Mesh(
+        new T.CircleGeometry(0.65, 32),
+        new T.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: 0.17,
+          depthWrite: false,
+          side: T.DoubleSide,
+        }),
+      )
+      disc.rotation.x = -pi / 2
+      disc.position.copy(r.position)
+      discs.push(disc)
+      drone.add(disc)
       rotors.push(r)
       box(r, 0, 0.04, 0, 0.14, 0.13, 0.14, black, false, cy)
       for (let i = 0; i < 3; i++) {
@@ -468,12 +494,131 @@ export function build(g: Simulation, low: boolean) {
     pi / 2
   box(drone, 0, 0.04, -0.75, 0.3, 0.12, 0.3, '#1f6a8d', false, cy).rotation.x =
     pi / 2
+  // Antennas, motor leads, battery pack and protective standoffs.
+  for (const side of [-1, 1]) {
+    rod(
+      drone,
+      [side * 0.16, 0.1, 0.53],
+      [side * 0.58, 0.21, 1.04],
+      0.038,
+      black,
+    )
+    rod(
+      drone,
+      [side * 0.51, 0.192, 0.95],
+      [side * 0.58, 0.21, 1.04],
+      0.048,
+      gold,
+      true,
+    )
+    for (const z of [-0.44, 0.44]) {
+      box(drone, side * 0.33, 0.04, z, 0.065, 0.32, 0.065, '#c46b31', false, cy)
+      box(
+        drone,
+        side * 0.33,
+        0.28,
+        z,
+        0.074,
+        0.037,
+        0.074,
+        '#91acc0',
+        false,
+        cy,
+      )
+    }
+    box(drone, 0.345 * side, -0.12, 0, 0.063, 0.1, 1.09, steel)
+    for (let i = 0; i < 6; i++)
+      box(
+        drone,
+        side * 0.282,
+        0.31 + 0.05 * i,
+        0.02,
+        0.018,
+        0.013,
+        0.92,
+        '#566779',
+      )
+    rod(
+      drone,
+      [side * 0.15, 0.42, 0.52],
+      [side * 0.15, 0.32, 0.72],
+      0.054,
+      side === 1 ? '#ef462d' : black,
+    )
+    rod(
+      drone,
+      [side * 0.15, 0.32, 0.72],
+      [side * 0.08, 0.11, 0.61],
+      0.051,
+      side === 1 ? '#ef462d' : black,
+    )
+  }
+  box(drone, 0, 0.32, 0.73, 0.31, 0.11, 0.11, '#dc9926')
+  sign(drone, 'FALCON 07', 0, 0.48, 0.55, 0.5, 0.125, '#ffffff')
   batch(drone)
   const rover = group(root),
-    tracks: T.Mesh[][] = [[], []]
+    treads = new T.InstancedMesh(cube, mat('#3a4855'), 52),
+    tread = new T.Object3D()
+  tread.scale.set(0.78, 0.12, 0.23)
+  treads.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  treads.frustumCulled = false
+  rover.add(treads)
   box(rover, 0, 0.8, 0, 2.5, 1.05, 3.7, '#b7642a')
   box(rover, 0, 1.32, 0, 2.68, 0.23, 3.7, navy)
-  for (const [i, s] of [-1, 1].entries()) {
+  for (const side of [-1, 1]) {
+    box(rover, side * 1.46, 1.2, 0, 0.89, 0.22, 3.48, '#c77834')
+    box(rover, side * 1.5, 1.32, -1.41, 0.69, 0.04, 0.52, steel)
+    box(rover, side * 0.81, 1.02, -1.88, 0.63, 0.24, 0.09, '#fffade', true)
+    box(rover, side * 0.9, 0.58, 1.89, 0.25, 0.14, 0.1, gold, true)
+    rod(
+      rover,
+      [side * 0.85, 1.42, 1.57],
+      [side * 0.99, 2.42, 1.69],
+      0.045,
+      black,
+    )
+    box(rover, side * 0.99, 2.42, 1.69, 0.08, 0.08, 0.08, gold, true)
+    for (let j = 0; j < 5; j++) {
+      box(
+        rover,
+        side * 1.89,
+        0.55,
+        j * 0.75 - 1.5,
+        0.39,
+        0.07,
+        0.39,
+        navy,
+        false,
+        cy,
+      ).rotation.z = pi / 2
+      box(
+        rover,
+        side * 1.936,
+        0.55,
+        j * 0.75 - 1.5,
+        0.17,
+        0.065,
+        0.17,
+        '#be6c25',
+        false,
+        cy,
+      ).rotation.z = pi / 2
+      box(rover, side * 1.5, 1.33, -0.75 + j * 0.48, 0.61, 0.045, 0.22, black)
+    }
+  }
+  box(rover, 0, 0.28, 1.91, 2.52, 0.21, 0.17, navy)
+  for (let i = 0; i < 8; i++)
+    box(
+      rover,
+      -0.87 + i * 0.25,
+      0.28,
+      2.01,
+      0.14,
+      0.18,
+      0.026,
+      gold,
+    ).rotation.z = -0.4
+  for (const s of [-1, 1]) {
     box(rover, s * 1.49, 0.54, 0, 0.68, 0.97, 4, black)
     box(rover, s * 0.95, 1.46, 0, 0.1, 0.06, 3.5, blue, true)
     box(rover, s * 0.88, 1, 1.87, 0.48, 0.29, 0.1, '#ff4d3b', true)
@@ -490,9 +635,8 @@ export function build(g: Simulation, low: boolean) {
         false,
         cy,
       ).rotation.z = pi / 2
-    for (let j = 0; j < 26; j++)
-      tracks[i].push(box(rover, s * 1.48, 0, 0, 0.78, 0.12, 0.23, '#3a4855'))
   }
+  batch(rover)
   sign(rover, 'TITAN-07', 0, 0.74, 1.9, 1.38, 0.45)
   const dock = new T.Mesh(new T.RingGeometry(1.9, 2.1, 36), mat(gold, true))
   dock.rotation.x = -pi / 2
@@ -508,14 +652,22 @@ export function build(g: Simulation, low: boolean) {
   )
   shade.rotation.x = -pi / 2
   root.add(shade)
-  let lastRev = -1
-  function update(cam: T.Camera, dt: number) {
-    const { p, driving: drive, yaw } = g,
-      s = Math.sin(yaw),
-      c = Math.cos(yaw)
+  const camera = chaseCamera(g)
+  if (!low)
+    root.traverse((m) => {
+      if (m instanceof T.Mesh && m.material instanceof T.MeshStandardMaterial) {
+        m.receiveShadow = true
+        m.castShadow = m !== runway
+      }
+    })
+  let pitch = 0,
+    roll = 0
+  function update(cam: T.Camera, dt: number, scene?: T.Scene) {
+    const { p, driving: drive, yaw } = g
     roof.visible = p.z < 54
-    sky.position.copy(cam.position)
-    water.material.uniforms.uTime.value = g.settings.motion ? 0 : g.time
+    camera(cam, dt)
+    atmosphere.update(cam, scene)
+    if (reflections) reflections.visible = g.settings.effects
     const restore = g.phase === 'restore' ? g.phaseTime : g.restored ? 4 : 0
     bands.forEach((m, i) => {
       m.visible = i < 8 || restore > 0.062 * i
@@ -533,7 +685,7 @@ export function build(g: Simulation, low: boolean) {
     gates.forEach(({ o, ring, halo }, i) => {
       o.visible = !drive && g.mode !== 'free' && g.gate <= i
       ring.material = mat(i === g.gate ? blue : '#4480a1', true)
-      halo.visible = !low && i === g.gate
+      halo.visible = !low && g.settings.effects && i === g.gate
     })
     dock.visible = g.gate === 3 && !drive && !g.race
     rover.position.set(
@@ -541,9 +693,16 @@ export function build(g: Simulation, low: boolean) {
       drive ? p.y : 0,
       drive ? p.z : landing.z,
     )
-    rover.rotation.y = drive ? -yaw : 0
-    tracks.forEach((ts, i) =>
-      ts.forEach((m, k) => {
+    const base = support(rover.position, drive ? yaw : 0)
+    const settle = g.settings.motion ? 1 : 1 - Math.exp(-dt * 17)
+    pitch += (base.pitch - pitch) * settle
+    roll += (base.roll - roll) * settle
+    rover.position.y = base.y + 0.04
+    rover.rotation.set(pitch, drive ? -yaw : 0, roll, 'YXZ')
+    for (let i = 0; i < 2; i++) {
+      const m = tread
+      m.position.x = i === 0 ? -1.48 : 1.48
+      for (let k = 0; k < 26; k++) {
         const a = ((((k / 26) * 9.6 - g.tracks[i]) % 9.6) + 9.6) % 9.6
         if (a < 3.8) {
           m.position.setZ(a - 1.9)
@@ -562,10 +721,26 @@ export function build(g: Simulation, low: boolean) {
           m.position.y = a - 8.54
           m.rotation.x = pi / 2
         }
-      }),
-    )
-    drone.position.set(p.x, p.y + (drive ? 1.68 : 0), p.z)
-    drone.rotation.set(drive ? 0 : g.tilt, -yaw, drive ? 0 : g.bank, 'YXZ')
+        m.updateMatrix()
+        treads.setMatrixAt(i * 26 + k, m.matrix)
+      }
+    }
+    treads.instanceMatrix.needsUpdate = true
+    if (drive) {
+      drone.position
+        .set(0, 1.64, 0)
+        .applyQuaternion(rover.quaternion)
+        .add(rover.position)
+      drone.quaternion.copy(rover.quaternion)
+    } else {
+      drone.position.set(p.x, p.y, p.z)
+      drone.rotation.set(g.tilt, -yaw, g.bank, 'YXZ')
+    }
+    discs.forEach((m) => {
+      m.visible = !drive && g.settings.effects && !g.settings.motion
+      m.material.opacity =
+        0.18 * (g.phase === 'dock' ? clamp(1 - g.phaseTime / 2.4, 0, 1) : 1)
+    })
     drone.visible = !g.first
     rover.visible = !g.first || !drive
     rotors.forEach((r, i) => {
@@ -576,35 +751,21 @@ export function build(g: Simulation, low: boolean) {
           30 *
           (g.phase === 'dock' ? Math.max(0, 1 - g.phaseTime / 2.4) : 1)
     })
-    shade.position.set(p.x, drive ? p.y + 0.11 : 0.12, p.z)
-    shade.scale.setScalar(drive ? 1.6 : 1)
-    const t =
-      g.phase === 'dock' ? clamp(g.phaseTime / 2.4, 0, 1) : drive ? 1 : 0
-    const offset = g.first
-      ? 0
-      : (7.4 + 1.25 * t) *
-        (cam instanceof T.PerspectiveCamera && cam.aspect < 0.92 ? 1.23 : 1)
-    const height = g.first ? (drive ? 1.75 : 0) : 2.55 + 1.15 * t
-    let cp = new T.Vector3(p.x - offset * s, p.y + height, p.z + offset * c),
-      look = new T.Vector3(
-        p.x + s * 8,
-        p.y + (g.first ? (drive ? 1.7 : 0) : 0.7),
-        p.z - c * 8,
-      )
-    if (g.phase === 'restore' && !g.settings.motion) {
-      const n = clamp(g.phaseTime / 3.25, 0, 1)
-      cp.set(17 + 30 * n, 12 + 28 * n, -53 + n * 84)
-      look.set(0, 12, -90 + n * 77)
-    }
-    const snap = lastRev !== g.rev || g.first || g.settings.motion
-    cam.position.lerp(cp, snap ? 1 : 1 - Math.exp(-dt * 12))
-    cam.lookAt(look)
-    lastRev = g.rev
+    shade.position.set(
+      p.x,
+      drive ? base.y + 0.125 : floor(p.z, p.x) + 0.12,
+      p.z,
+    )
+    shade.rotation.set(-pi / 2 + (drive ? pitch : 0), -yaw, 0, 'YXZ')
+    shade.scale.setScalar(drive ? 1.55 : 1)
+    shade.material.opacity = drive ? 0.62 : 0.41 / (1 + p.y * 0.08)
+    shade.visible = !g.first
   }
   return {
     root,
     update,
     dispose() {
+      atmosphere.dispose()
       const resources = new Set<{ dispose: () => void }>()
       root.traverse((obj) => {
         if (obj instanceof T.Mesh) {
@@ -631,9 +792,9 @@ function Scene({ g, low, fail }: Props) {
       island.dispose()
     }
   }, [island, gl])
-  useFrame(({ camera }, dt) => {
+  useFrame(({ camera, scene }, dt) => {
     if (!g.paused) {
-      island.update(camera, Math.min(0.12, dt))
+      island.update(camera, Math.min(0.12, dt), scene)
       g.ready = true
     }
   })
@@ -642,7 +803,16 @@ function Scene({ g, low, fail }: Props) {
       <fog attach="fog" args={['#91a5b7', low ? 45 : 63, low ? 190 : 252]} />
       <hemisphereLight args={['#c5ddff', '#647e93', 1.7]} />
       <directionalLight
-        position={[55, 46, -70]}
+        position={[43, 49, -89]}
+        castShadow={!low}
+        shadow-mapSize={[2048, 2048]}
+        shadow-bias={-0.00028}
+        shadow-normalBias={0.032}
+        shadow-camera-left={-84}
+        shadow-camera-right={84}
+        shadow-camera-top={90}
+        shadow-camera-bottom={-90}
+        shadow-camera-far={260}
         color="#ffba8a"
         intensity={2.9}
       />
@@ -658,6 +828,7 @@ function Scene({ g, low, fail }: Props) {
 export default function Island({ g, low, fail }: Props) {
   return (
     <Canvas
+      shadows={!low}
       camera={{ fov: 68, near: 0.08, far: 650 }}
       frameloop={g.paused ? 'never' : 'always'}
       dpr={low ? 1 : [1, 1.65]}

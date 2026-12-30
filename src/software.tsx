@@ -10,6 +10,7 @@ type Face = {
   depth: number
   color: string
   tex?: HTMLCanvasElement
+  effect?: 'ground' | 'lamp' | 'rotor' | 'shadow' | 'rim'
 }
 type P = [number, number, number]
 const coords: P[] = [
@@ -30,7 +31,7 @@ const sides = [
   [3, 7, 6, 2],
   [0, 1, 5, 4],
 ]
-function paint(
+export function paint(
   c: CanvasRenderingContext2D,
   cam: T.PerspectiveCamera,
   world: T.Group,
@@ -43,63 +44,43 @@ function paint(
   world.updateMatrixWorld()
   const horizon =
     h * 0.5 + (F * cam.matrixWorld.elements[6]) / cam.matrixWorld.elements[5]
-  const sky = c.createLinearGradient(0, 0, 0, Math.max(1, horizon))
-  sky.addColorStop(0, '#081b36')
-  sky.addColorStop(0.56, '#466187')
-  sky.addColorStop(0.85, '#e19b83')
-  sky.addColorStop(1, '#ffe3a0')
+  const background = world.userData.backdrop
+  const sky = c.createLinearGradient(0, 0, 0, h)
+  sky.addColorStop(0, '#0e2843')
+  sky.addColorStop(clamp(horizon / h, 0.05, 0.91), '#de9870')
+  sky.addColorStop(clamp(horizon / h + 0.08, 0.14, 1), '#13293f')
   c.fillStyle = sky
   c.fillRect(0, 0, w, h)
-  const sunX = w * 0.5 + F * Math.tan(0.39 - g.yaw)
-  if (Math.cos(0.39 - g.yaw) > 0) {
-    const light = c.createRadialGradient(
-      sunX,
-      horizon - 0.06 * F,
-      4,
-      sunX,
-      horizon - 0.06 * F,
-      F * 0.38,
-    )
-    light.addColorStop(0, '#fffee6')
-    light.addColorStop(0.06, '#fdd398')
-    light.addColorStop(1, '#ff913200')
-    c.fillStyle = light
-    c.fillRect(0, 0, w, h)
-  }
-  for (let l = 0; l < 3; l++) {
-    c.fillStyle = ['#686684', '#444f6b', '#213b53'][l]
-    c.beginPath()
-    c.moveTo(0, horizon)
-    for (let i = 0; i <= w + 7; i += 7) {
-      const a = Math.atan((i - w / 2) / F) + g.yaw
-      const y =
-        F *
-        (0.098 -
-          l * 0.024 +
-          0.034 * Math.sin(13 * a + l * 2) +
-          0.012 * Math.sin(49 * a - l) +
-          0.006 * Math.sin(121 * a + l * 0.4))
-      c.lineTo(i, horizon - y)
+  // Use the camera's actual heading for the fly-by and handover shots.
+  const yaw = Math.atan2(
+    -cam.matrixWorld.elements[8],
+    cam.matrixWorld.elements[10],
+  )
+  if (background) {
+    const span = Math.max(F * Math.PI, w * 0.8),
+      height = span / 3
+    for (let i = -2; i <= 2; i++) {
+      const center = w * 0.5 + span * (i - yaw / Math.PI)
+      if (center + span / 2 < 0 || center - span / 2 > w) continue
+      c.save()
+      c.translate(center, 0)
+      if (i % 2) c.scale(-1, 1)
+      c.drawImage(
+        background,
+        -span * 0.5,
+        horizon - height * 0.795,
+        span + 1,
+        height,
+      )
+      c.restore()
     }
-    c.lineTo(w, horizon)
-    c.fill()
-  }
-  c.fillStyle = '#2b5266'
-  c.fillRect(0, horizon, w, h)
-  for (let k = 0; k < 130; k++) {
-    c.fillStyle = k % 3 ? '#7ea3bd66' : '#d9c0ae88'
-    c.fillRect(
-      w * (0.5 + 0.49 * Math.sin(49 * k)),
-      horizon + Math.pow(k / 130, 2) * 0.45 * h,
-      12 + k * 0.79,
-      1,
-    )
   }
   const list: Face[] = [],
     view = new T.Matrix4(),
     combined = new T.Matrix4(),
     inst = new T.Matrix4()
   function renderMesh(mesh: T.Mesh, model: T.Matrix4) {
+    if (mesh.geometry.type === 'DodecahedronGeometry') return
     const m = view.multiplyMatrices(cam.matrixWorldInverse, model).elements
     const z = -m[14],
       width = Math.hypot(m[0], m[1], m[2]),
@@ -111,8 +92,7 @@ function paint(
     if (
       kind === 'SphereGeometry' ||
       kind === 'DodecahedronGeometry' ||
-      !material.color ||
-      kind === 'CircleGeometry'
+      !material.color
     )
       return
     if (
@@ -143,7 +123,15 @@ function paint(
         -(m[2] * x + m[6] * y + m[10] * d + m[14]),
       ]
     }
-    const fog = clamp((z - 38) / 154, 0, 0.88)
+    const fog = clamp((z - 28) / 158, 0, 0.82)
+    const lamp =
+      light &&
+      height <= 0.31 &&
+      width < 0.6 &&
+      depth < 1.1 &&
+      kind === 'BoxGeometry' &&
+      (width > 0.35 || width < 0.19)
+    const ground = kind === 'BoxGeometry' && depth > 100 && width > 1
     function face(
       v: P[],
       shade: number,
@@ -203,22 +191,70 @@ function paint(
         depth: layer + v.reduce((total, a) => total + a[2], 0) / v.length,
         color: col,
         tex: texture,
+        effect:
+          kind === 'CircleGeometry'
+            ? base === 0x03090e
+              ? 'shadow'
+              : 'rotor'
+            : ground && shade === 1.44
+              ? 'ground'
+              : lamp && shade === 1.44
+                ? 'lamp'
+                : !light && z < 14
+                  ? 'rim'
+                  : undefined,
       })
     }
-    if (kind === 'BoxGeometry' || kind === 'CylinderGeometry') {
+    if (kind === 'CircleGeometry') {
+      const radius = (mesh.geometry as T.CircleGeometry).parameters.radius
+      face(
+        Array.from({ length: 24 }, (_, i) =>
+          p([
+            radius * Math.cos((i * Math.PI) / 12),
+            radius * Math.sin((i * Math.PI) / 12),
+            0,
+          ]),
+        ),
+        1,
+        base === 0x03090e ? 210 : 0,
+        false,
+      )
+    } else if (kind === 'CylinderGeometry' && z < 13) {
+      const edge = (y: number): P[] =>
+        Array.from({ length: 10 }, (_, i) =>
+          p([
+            Math.sin((i * Math.PI) / 5) * 0.5,
+            y,
+            Math.cos((i * Math.PI) / 5) * 0.5,
+          ]),
+        )
+      const top = edge(0.5),
+        bottom = edge(-0.5)
+      face(top, 1.48)
+      for (let i = 0; i < 10; i++) {
+        const j = (i + 1) % 10
+        face(
+          [bottom[i], bottom[j], top[j], top[i]],
+          0.9 + Math.sin(i * 0.63) * 0.35,
+        )
+      }
+      face(bottom.reverse(), 0.62)
+    } else if (kind === 'BoxGeometry' || kind === 'CylinderGeometry') {
       const points = coords.map(p)
       const layer =
-        width > 100
-          ? 800
-          : depth > 100
-            ? width > 1
-              ? 520
-              : 410
-            : width > 19 && depth > 19
-              ? 640
-              : height < 0.11 && model.elements[13] < 0.19
-                ? 270
-                : 0
+        width > 8.9 && width < 9.1 && depth > 8 && height < 0.16
+          ? 195
+          : width > 100
+            ? 800
+            : depth > 100
+              ? width > 1
+                ? 520
+                : 410
+              : width > 19 && depth > 19
+                ? 640
+                : height < 0.11 && model.elements[13] < 0.19
+                  ? 270
+                  : 0
       sides.forEach((s, i) =>
         face(
           s.map((k) => points[k]),
@@ -280,9 +316,32 @@ function paint(
   for (const v of list) {
     const { x, y, color, tex } = v
     if (tex) {
-      const left = Math.min(...x),
-        top = Math.min(...y)
-      c.drawImage(tex, left, top, Math.max(...x) - left, Math.max(...y) - top)
+      // Keep type aligned to the face, including during the docking orbit.
+      if (x.length === 4) {
+        const dx = x[1] - x[0],
+          dy = y[1] - y[0],
+          bx = x[3] - x[0],
+          by = y[3] - y[0]
+        if (dx * by - dy * bx > 0) {
+          c.setTransform(
+            dx / tex.width,
+            dy / tex.width,
+            bx / tex.height,
+            by / tex.height,
+            x[0],
+            y[0],
+          )
+          c.drawImage(tex, 0, 0)
+          c.resetTransform()
+        } else
+          c.drawImage(
+            tex,
+            Math.min(...x),
+            Math.min(...y),
+            Math.max(...x) - Math.min(...x),
+            Math.max(...y) - Math.min(...y),
+          )
+      }
       continue
     }
     c.fillStyle = color
@@ -290,7 +349,77 @@ function paint(
     c.moveTo(x[0], y[0])
     for (let j = 1; j < x.length; j++) c.lineTo(x[j], y[j])
     c.closePath()
-    c.fill()
+    if (v.effect === 'rotor' || v.effect === 'shadow') {
+      c.globalAlpha = v.effect === 'rotor' ? 0.17 : 0.48
+      c.fill()
+      c.globalAlpha = 1
+    } else c.fill()
+    if (v.effect === 'ground') {
+      c.save()
+      c.clip()
+      const road = c.createLinearGradient(0, horizon, 0, h)
+      road.addColorStop(0, '#dda88087')
+      road.addColorStop(0.24, '#557b9359')
+      road.addColorStop(0.82, '#0f253ab5')
+      road.addColorStop(1, '#081421')
+      c.fillStyle = road
+      c.fillRect(0, 0, w, h)
+      if (g.settings.effects) {
+        const center = w * 0.5 + F * Math.sin(0.39 - yaw)
+        const tint = c.createRadialGradient(
+          center,
+          horizon,
+          0,
+          center,
+          horizon,
+          h * 0.71,
+        )
+        tint.addColorStop(0, '#ffb36399')
+        tint.addColorStop(1, '#de854000')
+        c.fillStyle = tint
+        c.fillRect(0, 0, w, h)
+        for (let i = 0; i < 350; i++) {
+          const t = (i / 350) ** 1.5
+          c.fillStyle = i % 2 ? '#04142325' : '#d6e9ff16'
+          c.fillRect(w * ((i * 0.61803399) % 1), horizon + t * h, 1 + 53 * t, 1)
+        }
+      }
+      c.restore()
+    } else if (v.effect === 'rim' && g.settings.effects) {
+      c.strokeStyle = '#d6ecff30'
+      c.lineWidth = 0.7
+      c.stroke()
+    } else if (g.settings.effects && v.effect === 'lamp') {
+      const left = Math.min(...x),
+        top = Math.min(...y),
+        d = Math.max(...x) - left
+      if (d < 3 || d > 100) continue
+      const cx = left + d / 2,
+        cy = (top + Math.max(...y)) / 2
+      const light = c.createRadialGradient(cx, cy, 0, cx, cy, d * 2.2)
+      light.addColorStop(0, color)
+      light.addColorStop(1, '#00000000')
+      c.globalCompositeOperation = 'lighter'
+      c.globalAlpha = 0.34
+      c.fillStyle = light
+      c.fillRect(cx - d * 2.2, cy - d * 2.2, d * 4.4, d * 4.4)
+      c.globalCompositeOperation = 'source-over'
+      c.globalAlpha = 1
+    }
+  }
+  if (g.settings.effects) {
+    const edge = c.createRadialGradient(
+      w / 2,
+      h / 2,
+      h * 0.24,
+      w / 2,
+      h / 2,
+      Math.hypot(w, h) / 2,
+    )
+    edge.addColorStop(0, '#02091300')
+    edge.addColorStop(1, '#02091380')
+    c.fillStyle = edge
+    c.fillRect(0, 0, w, h)
   }
 }
 export default function Software({
@@ -312,13 +441,21 @@ export default function Software({
       camera = new T.PerspectiveCamera(68, 1, 0.08, 650)
     let raf = 0,
       prev = -100
+    let budget =
+      g.settings.quality === 'Low'
+        ? 720
+        : g.settings.quality === 'High'
+          ? 1300
+          : 1080
+    let cost = 0,
+      samples = 0
     function frame(time: number) {
       if (!c) return
       if (!g.paused && time - prev >= 32) {
         const ratio = Math.min(
           1,
-          1300 / canvas.clientWidth,
-          850 / canvas.clientHeight,
+          budget / canvas.clientWidth,
+          Math.min(850, budget * 0.92) / canvas.clientHeight,
         )
         const w = Math.round(canvas.clientWidth * ratio),
           h = Math.round(canvas.clientHeight * ratio)
@@ -330,8 +467,18 @@ export default function Software({
             camera.updateProjectionMatrix()
           }
           try {
+            const began = performance.now()
             scene.update(camera, Math.min(0.12, (time - prev) / 1000))
             paint(c, camera, scene.root, g)
+            if (g.settings.quality === 'Auto') {
+              cost += performance.now() - began
+              if (++samples >= 20) {
+                if (cost / samples > 27) budget = Math.max(640, budget - 160)
+                else if (cost / samples < 13)
+                  budget = Math.min(1300, budget + 80)
+                cost = samples = 0
+              }
+            }
             prev = time
             g.ready = true
           } catch {

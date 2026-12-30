@@ -1,5 +1,6 @@
 export const identity = {
   name: 'Arpit Rout',
+  source: 'https://github.com/arpitrout1981-byte/SENTINEL-07',
   roles: 'Cybersecurity student · Robotics builder · FPV pilot',
   linkedin: 'https://www.linkedin.com/in/arpit-rout-208480382',
 }
@@ -185,6 +186,7 @@ export const parts = [
 export const levels = ['Rookie', 'Intermediate', 'Expert'] as const
 export type Level = (typeof levels)[number]
 export type Settings = {
+  effects: boolean
   motion: boolean
   sound: boolean
   sensitivity: number
@@ -192,6 +194,7 @@ export type Settings = {
   assist: boolean
 }
 export const defaults: Settings = {
+  effects: true,
   motion: false,
   sound: false,
   sensitivity: 1,
@@ -222,3 +225,49 @@ export function clock(sec: number) {
     (sec % 60).toFixed(2).padStart(5, '0')
   )
 }
+
+export const project = {
+  id: 'sentinel',
+  label: 'SENTINEL 07',
+  category: 'Interactive portfolio · Case study',
+  title: 'Lost Signal',
+  intro:
+    'How do you show a drone build, a tracked robot and a security exercise in one place? I turned them into a short rescue mission on a fictional island.',
+  info: [
+    [
+      'The handover',
+      'The drone lands on the rover. Both vehicles share a camera that eases through the handover so the next destination stays in view.',
+    ],
+    [
+      'The engineering',
+      'TypeScript runs the simulation at 60 steps per second. Three.js draws the island, Rapier checks collisions, and a Canvas renderer keeps the mission playable without WebGL.',
+    ],
+    [
+      'The design choice',
+      'A guided tour handles the controls. The portfolio and telemetry lab also open directly, so you can explore the work without flying.',
+    ],
+  ],
+} as const
+export const sections = [places[0], project, ...places.slice(1)] as const
+export const gallery = [
+  [
+    'Takeoff',
+    'takeoff',
+    'FALCON-07 above the runway with blue front and pink rear propellers.',
+  ],
+  [
+    'Approach',
+    'approach',
+    'The pilot approaches the last gate. Each crossing checks direction and position inside the ring.',
+  ],
+  [
+    'Docking',
+    'docking',
+    'The camera swings alongside TITAN-07 as the drone settles onto its deck.',
+  ],
+  [
+    'Tunnel',
+    'tunnel',
+    'The rover crosses the ramp and enters the tunnel on the way to the telemetry relay.',
+  ],
+] as const

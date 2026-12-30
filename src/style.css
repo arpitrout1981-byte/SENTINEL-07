@@ -1509,3 +1509,211 @@ article .intro {
     top: calc(50% - 8.8vw - 32px);
   }
 }
+
+/* The project gallery stays independent of the simulation bundle. */
+.feature,
+.gallery {
+  border-radius: 12px;
+  overflow: hidden;
+  background: #08141e;
+  border: 1px solid var(--line);
+}
+.feature .bioart {
+  aspect-ratio: 1.52;
+  border: none;
+  border-radius: 0;
+  background:
+    linear-gradient(0deg, #041321 1%, transparent 68%),
+    url(/hangar.webp) 88% 56% / cover;
+}
+.feature .bioart span {
+  font-size: clamp(2.4rem, 3.7vw, 4rem);
+  margin-top: 4px;
+}
+.feature .bioart small {
+  font-size: 0.75rem;
+  color: #c6dbe9;
+}
+.feature em,
+.repo-link,
+.chapter {
+  color: var(--cyan);
+}
+.feature button {
+  width: 100%;
+  padding: 14px 6%;
+  border-top: 1px solid var(--line);
+  font-size: 0.95rem;
+  text-align: left;
+}
+.feature button svg:first-child {
+  color: var(--cyan);
+}
+.feature button svg:last-child {
+  margin-left: auto;
+}
+.feature button:hover {
+  background: #203746;
+}
+.repo-link {
+  padding: 0 14px;
+  font-size: 0.92rem;
+  white-space: nowrap;
+}
+.repo-link svg:last-child {
+  width: 1em;
+}
+.gallery img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16/9;
+  object-fit: cover;
+}
+.still {
+  position: relative;
+}
+.still span {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  background: #001525c9;
+  padding: 5px 9px;
+  color: #cdeffa;
+  font: 500 0.76rem var(--mono);
+  letter-spacing: 0.08em;
+}
+.strip,
+.presets {
+  display: flex;
+  gap: 8px;
+}
+.strip {
+  margin: 14px;
+}
+.strip button,
+.presets button {
+  font-size: 0.875rem;
+  flex: 1;
+  min-width: 0;
+  color: #b8cfdf;
+}
+.strip button {
+  flex-direction: column;
+  gap: 5px;
+}
+.strip img {
+  border: 1px solid transparent;
+  border-radius: 3px;
+  opacity: 0.64;
+}
+.strip button:is(:hover, [aria-pressed='true']) img {
+  opacity: 1;
+  border-color: var(--cyan);
+}
+.strip button[aria-pressed='true'],
+.presets button[aria-pressed='true'] {
+  color: var(--cyan);
+}
+.presets {
+  margin: 8px 0 12px;
+}
+.presets button {
+  background: #152733;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+}
+.presets button[aria-pressed='true'] {
+  border-color: var(--cyan);
+}
+.gallery p {
+  margin: 12px 16px 18px;
+  font-size: 0.94rem;
+  min-height: 4.6em;
+}
+.tabs {
+  gap: 0 clamp(12px, 1.6vw, 22px);
+}
+.hud .chapter {
+  background: #051323dc;
+  border: 1px solid var(--line);
+  padding-inline: 12px;
+  border-radius: 6px;
+}
+.hero .extras {
+  gap: clamp(10px, 1.45vw, 24px);
+}
+.hud .objective {
+  pointer-events: none;
+}
+@media (max-width: 850px) {
+  .hero .extras {
+    gap: 10px;
+  }
+  .hero .extras button {
+    gap: 6px;
+    font-size: 0.875rem;
+  }
+}
+@media (max-width: 540px) {
+  .strip {
+    gap: 6px;
+    margin: 10px;
+  }
+  .strip button {
+    font-size: 0.78rem;
+  }
+  .repo-link {
+    padding: 0 7px;
+  }
+  .hero .extras {
+    width: 88vw;
+    gap: 4px;
+    justify-content: space-between;
+  }
+  .hero .extras button {
+    font-size: clamp(0.8rem, 3.45vw, 0.92rem);
+    gap: 5px;
+  }
+  .hero .extras svg {
+    width: 1.18em;
+  }
+}
+@media (max-width: 360px), (max-height: 480px) and (orientation: landscape) {
+  .hero .extras svg {
+    display: none;
+  }
+  .hero .extras {
+    gap: 8px;
+  }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .hud .objective {
+    width: 36%;
+    max-width: 36%;
+    left: 46%;
+    font-size: 0.78rem;
+  }
+}
+
+/* Keep the dismiss action available through long technical exhibits. */
+dialog[aria-label='Portfolio'] .close {
+  position: sticky;
+  top: 12px;
+  float: right;
+  margin: -7px -7px -37px 0;
+  background: #0a1d2aed;
+}
+@media (min-width: 940px) {
+  dialog[aria-label='Portfolio'] .surface {
+    padding-block: 30px;
+  }
+  .portfolio .tabs {
+    margin-block: 9px 24px;
+  }
+  .portfolio .fact p {
+    margin-bottom: 0.85rem;
+  }
+  .portfolio .footnav {
+    margin-top: 19px;
+  }
+}
