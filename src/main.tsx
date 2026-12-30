@@ -816,6 +816,11 @@ function App() {
             <Portfolio
               id={section}
               select={exhibit}
+              visit={
+                g
+                  ? undefined
+                  : (index) => launch('free', undefined, index, true)
+              }
               demo={
                 g
                   ? undefined

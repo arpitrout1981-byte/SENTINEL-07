@@ -180,3 +180,22 @@ test('every station fixture has a matching body and the aerial start is clear', 
   g.recover()
   assert.deepEqual(g.p, pos(55, 36, 72))
 })
+
+test('new architectural details stop descending rotors and the hangar centre stays open', () => {
+  for (const [x, top, z] of [
+    [-34, 10.31, 38],
+    [34, 10.21, -38],
+    [39.13, 7.64, 18],
+    [0, 11.92, 68],
+    [-40, 17.41, -15],
+    [-34, 7.64, -60],
+  ]) {
+    const g = craft(pos(x, 24, z))
+    g.keys.add('ShiftLeft')
+    g.step(5)
+    assert.ok(g.p.y > top + 1.02 && g.p.y < top + 1.28, JSON.stringify(g.p))
+    assert.equal(d.blocked(g.p, false), false)
+  }
+  for (let z = 57; z < 78; z += 0.25)
+    assert.equal(d.blocked(pos(0, 4, z), false), false)
+})

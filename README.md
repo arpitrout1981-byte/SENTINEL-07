@@ -4,6 +4,10 @@ A playable portfolio for **Arpit Rout**, a cybersecurity student, robotics build
 
 ![Original key art of the quad in Hangar 07](public/hangar.webp)
 
+![Creative Studio viewed from the travel pad](public/campus-studio.webp)
+
+Open **Clubs & design** or visit `#studio` for a seven-building gallery. Use the arrows to compare the station designs, then choose **Fly here** to start free flight at that building. Moving or turning returns the camera to chase mode. You can still view the gallery during a mission without losing your position.
+
 ## Run it locally
 
 Use **Node.js 24 LTS** with npm. From the repository root run
@@ -55,13 +59,13 @@ After clearing the mission rings, hover close to the centre of the rover at abou
 
 Auto graphics adjusts the software renderer resolution to recent frame cost. Low skips the high-detail WebGL shadow and environment passes. Switch off reflections and glow independently in Settings. Reduced motion skips the cinematic camera arcs and lens changes. Sound is opt-in.
 
-Run `npm run capture` under Node 24 to save selected views and a flight log to `captures/landscape/`. Add `-- --aerial` for station and shoreline checks, `-- --portrait` to review a narrow screen or `-- --video` to encode a silent 960 × 540, 30 fps H.264 tour with FFmpeg on your PATH. The capture uses the same fixed 60 Hz simulation, collision queries, camera and Canvas projection as the app. It stops at the first interactive security decision and excludes the HTML controls. The renderer runs offline, so the export does not measure browser performance. Capture dependencies are development-only.
+Run `npm run capture` under Node 24 to save selected views and a flight log to `captures/landscape/`. Add `-- --buildings` to inspect the seven arrivals and check model vertices and edge midpoints against the collision volumes. Use `-- --gallery` to render these views at 1920 × 1080 for the web gallery. Add `-- --aerial` for station and shoreline checks, `-- --portrait` to review a narrow screen or `-- --video` to encode a silent 960 × 540, 30 fps H.264 tour with FFmpeg on your PATH. The capture uses the same fixed 60 Hz simulation, collision queries, camera and Canvas projection as the app. It stops at the first interactive security decision and excludes the HTML controls. The renderer runs offline, so the export does not measure browser performance. Capture dependencies are development-only.
 
 ## Change the content
 
 Start in `src/content.ts`. Keep the seven facility IDs and their order stable because map locations, saved visits and links refer to them. Edit the first-person copy, component details, contact URL and project facts there. The mission is fiction. Only add real achievements, competition results, photographs and certificates that you can verify and publish.
 
-For a new project, add its details under the relevant facility in the info array. To display a photo, put an optimized image you own under `public/projects/`, reference it with a path such as `/projects/rover.webp` in that facility's panel in `src/Exhibits.tsx`, and add descriptive alt text. To replace the opening image update `public/hangar.webp` and keep the subject on the right for the title. The hangar and coastal panorama are AI-generated concept art. The case study uses five frames captured from the software renderer. These illustrations depict the fictional station and vehicles.
+For a new project, add its details under the relevant facility in the info array. To display a photo, put an optimized image you own under `public/projects/`, reference it with a path such as `/projects/rover.webp` in that facility's panel in `src/Exhibits.tsx`, and add descriptive alt text. To replace the opening image update `public/hangar.webp` and keep the subject on the right for the title. The opening hangar artwork, coastal panorama and the four interior views in `public/interiors.webp` are AI-generated concept art. The building models, glazing, murals and signs come from `src/architecture.ts` and `src/elevations.ts`. Interior views are window textures. Only Hangar 07 has an open flight path. The case study uses five frames captured from the software renderer. These illustrations depict the fictional station and vehicles.
 
 ## Code guide
 

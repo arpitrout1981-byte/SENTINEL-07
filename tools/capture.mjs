@@ -1,6 +1,6 @@
 // Fixed-clock render check for the software path. No browser or GPU required.
 import { build as bundle } from 'esbuild'
-import { createCanvas, loadImage } from '@napi-rs/canvas'
+import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas'
 import { mkdir, writeFile, unlink } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -8,10 +8,11 @@ import { once } from 'node:events'
 const output = await bundle({
   stdin: {
     contents: `
- export {Simulation} from './src/sim'
+ export {places} from './src/content'
+ export {Simulation,structures} from './src/sim'
  export {build} from './src/Island'
  export {paint} from './src/software'
- export {PerspectiveCamera} from 'three'
+ export {PerspectiveCamera,Matrix4,Vector3} from 'three'
  export {createDetector} from './src/collision'
  `,
     resolveDir: process.cwd(),
@@ -29,15 +30,80 @@ const api = await import(new URL('../' + tmp, import.meta.url)).finally(() =>
   unlink(tmp),
 )
 const { Simulation, build, paint, PerspectiveCamera, createDetector } = api
+GlobalFonts.registerFromPath(
+  './node_modules/@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2',
+  'Space Grotesk Variable',
+)
 globalThis.document = { createElement: () => createCanvas(1, 1) }
 const g = new Simulation('flight')
 g.guided = g.tour = true
 g.detect = await createDetector()
-const scene = build(g, true)
+const interiors = await loadImage('./public/interiors.webp')
+const scene = build(g, true, interiors)
+// Check real vertices and edge midpoints against the shared Rapier boxes.
+function verifyBuildings(root) {
+  root.updateMatrixWorld()
+  const { Vector3, Matrix4, structures } = api
+  for (const b of root.children.filter((o) => o.userData.facility)) {
+    const misses = []
+    let count = 0
+    const check = ({ x, y, z }) => {
+      if (
+        !structures.some(
+          ([cx, y0, cz, w, h, d]) =>
+            Math.abs(x - cx) < w / 2 + 0.001 &&
+            Math.abs(z - cz) < d / 2 + 0.001 &&
+            y >= y0 - 0.001 &&
+            y <= y0 + h + 0.001,
+        )
+      ) {
+        count++
+        if (misses.length < 3)
+          misses.push(
+            [x - b.position.x, y, z - b.position.z].map((n) => n.toFixed(2)),
+          )
+      }
+    }
+    b.traverse((m) => {
+      if (!m.isMesh) return
+      const geo = m.geometry,
+        positions = geo.attributes.position
+      const mat = new Matrix4(),
+        prev = new Vector3(),
+        p = new Vector3(),
+        mid = new Vector3()
+      for (let i = 0; i < (m.isInstancedMesh ? m.count : 1); i++) {
+        if (m.isInstancedMesh) {
+          m.getMatrixAt(i, mat)
+          mat.premultiply(m.matrixWorld)
+        } else mat.copy(m.matrixWorld)
+        for (let j = 0; j < (geo.index?.count ?? positions.count); j += 3) {
+          for (let k = 0; k < 4; k++) {
+            const idx = j + (k % 3)
+            p.fromBufferAttribute(
+              positions,
+              geo.index?.getX(idx) ?? idx,
+            ).applyMatrix4(mat)
+            if (k !== 3) check(p)
+            if (k) check(mid.addVectors(p, prev).multiplyScalar(0.5))
+            prev.copy(p)
+          }
+        }
+      }
+    })
+    if (count) {
+      console.error(b.name, count, misses)
+      process.exitCode = 1
+    }
+  }
+}
+if (process.argv.includes('--buildings') || process.argv.includes('--gallery'))
+  verifyBuildings(scene.root)
 scene.root.userData.backdrop = await loadImage('./public/coast.webp')
 const portrait = process.argv.includes('--portrait')
-const w = portrait ? 450 : 960,
-  h = portrait ? 900 : 540
+const hiRes = process.argv.includes('--gallery')
+const w = portrait ? 450 : hiRes ? 1920 : 960,
+  h = portrait ? 900 : hiRes ? 1080 : 540
 const canvas = createCanvas(w, h),
   ctx = canvas.getContext('2d')
 const cam = new PerspectiveCamera(60, w / h, 0.08, 650)
@@ -121,9 +187,10 @@ console.log(
     dir,
 )
 
-if (process.argv.includes('--aerial')) {
+const buildings = hiRes || process.argv.includes('--buildings')
+if (process.argv.includes('--aerial') || buildings) {
   const flight = new Simulation('free')
-  const island = build(flight, true)
+  const island = build(flight, true, interiors)
   island.root.userData.backdrop = scene.root.userData.backdrop
   const views = [
     [0, 36, 80, 0],
@@ -146,5 +213,16 @@ if (process.argv.includes('--aerial')) {
       canvas.toBuffer('image/jpeg', 93),
     )
   }
+  if (buildings)
+    for (const [i, place] of api.places.entries()) {
+      flight.guideTo(i, true)
+      flight.step(1 / 60)
+      island.update(cam, 1 / 60)
+      paint(ctx, cam, island.root, flight)
+      await writeFile(
+        dir + '/' + place.id + '.jpg',
+        canvas.toBuffer('image/jpeg', 96),
+      )
+    }
   island.dispose()
 }

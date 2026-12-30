@@ -76,3 +76,36 @@ test('project deep link is unique, gallery assets exist, and map still has seven
   assert.equal(sections[1].id, 'sentinel')
   for (const [, name] of gallery) await access('public/' + name + '.webp')
 })
+
+test('each arrival frames the drone, switches back to chase on steering and has a gallery view', async () => {
+  for (const [i, place] of places.entries()) {
+    await access('public/campus-' + place.id + '.webp')
+    for (const aspect of [0.46, 16 / 9]) {
+      const g = new Simulation('free')
+      const cam = new PerspectiveCamera(60, aspect, 0.08, 650)
+      const follow = chaseCamera(g)
+      g.guideTo(i, true)
+      g.step(1 / 60)
+      follow(cam, 1 / 60)
+      cam.updateMatrixWorld()
+      const point = new Vector3(g.p.x, g.p.y, g.p.z)
+      const projected = point.clone().project(cam)
+      assert.ok(
+        Math.abs(projected.x) < 0.95 &&
+          Math.abs(projected.y) < 0.95 &&
+          projected.z < 1,
+        place.name + ' ' + aspect,
+      )
+      assert.ok(cam.position.distanceTo(point) > 10)
+      g.keys.add('KeyE')
+      for (let k = 0; k < 36; k++) {
+        g.step(1 / 60)
+        follow(cam, 1 / 60)
+      }
+      assert.ok(cam.position.distanceTo(point) < 9, place.name)
+      g.first = true
+      follow(cam, 1 / 60)
+      assert.ok(cam.position.distanceTo(point) < 1e-6)
+    }
+  }
+})

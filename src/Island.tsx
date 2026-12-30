@@ -1,3 +1,4 @@
+import { campus } from './architecture'
 import { apron, width, depth } from './apron'
 import { decor } from './station'
 import { useEffect, useMemo } from 'react'
@@ -27,7 +28,11 @@ const blue = '#43f4ff',
   navy = '#142232',
   black = '#09111e'
 const pi = Math.PI
-export function build(g: Simulation, low: boolean) {
+export function build(
+  g: Simulation,
+  low: boolean,
+  interiors?: CanvasImageSource,
+) {
   const root = new T.Group(),
     cache = new Map<string, T.Material>()
   function mat(color: string, lit = false) {
@@ -297,51 +302,11 @@ export function build(g: Simulation, low: boolean) {
   }
   for (let j = -77; j < 59; j += 6)
     box(ground, 0, 0.057, j, 0.19, 0.015, 2.5, '#ccc6a7')
-  for (const [i, p] of places.entries()) {
-    if (i === 6 || i === 3) continue
-    const h = solids[i][4],
-      b = group(root, p.x, 0, p.z)
-    box(b, 0, h / 2, 0, 14, h, 11, steel)
-    box(b, 0, h - 0.4, 0, 14.6, 0.8, 11.5, navy)
-    box(b, 0, 1.7, 5.5, 6, 3.4, 0.2, black)
-    for (let j = -6; j <= 6; j++) {
-      box(b, j, 1.75, 5.61, 0.08, 3.45, 0.12, steel)
-      box(
-        b,
-        j,
-        h - 1.9,
-        5.54,
-        0.84,
-        1.12,
-        0.1,
-        j % 3 === 0 ? '#89cbd6' : '#f6aa69',
-        true,
-      )
-    }
-    for (let k = -4; k < 5; k++) {
-      box(b, 0, h / 2, k, 14.13, h, 0.23, navy)
-      box(b, 0, h - 1.6, k, 14.21, 0.55, 0.7, k % 3 ? gold : navy, true)
-    }
-    for (const s of [-1, 1]) {
-      box(b, 6.8 * s, h / 2, 5.5, 0.28, h, 0.6, navy)
-      box(b, 6.8 * s, 2, 5.85, 0.12, 3.5, 0.12, blue, true)
-    }
-    sign(b, p.label.toUpperCase(), 0, 3.75, 5.8, 7, 1.24)
-    box(b, 0, h + 1.1, 0, 4, 2, 3, navy)
-    box(b, 1, h + 2.6, 0, 0.13, 3, 0.13, steel)
-    box(b, 1, h + 4, 0, 0.22, 0.26, 0.22, '#ff505f', true)
-    for (const s of [-1, 1]) {
-      box(b, 6.1 * s, h + 0.28, -3, 1.1, 0.56, 3.2, steel)
-      for (let k = 0; k < 5; k++)
-        box(b, 6.1 * s, h + 0.6, -4 + k * 0.5, 1.06, 0.11, 0.17, black)
-      rod(b, [s * 6.7, 0, 5.88], [s * 4.8, 2.35, 5.88], 0.18, steel)
-    }
-    batch(b)
-  }
-  // Open maintenance hangar and the ramp leading into the tunnel
-  for (const row of solids.slice(7)) {
+  campus(root, { box, rod, batch }, interiors)
+  // Hangar walls are part of the clear-span model.
+  for (const row of solids.slice(9)) {
     const [x, y, z, w, h, l] = row
-    box(ground, x, y + h / 2, z, w, h, l, Math.abs(x) === 13 ? steel : navy)
+    box(ground, x, y + h / 2, z, w, h, l, navy)
     if (h === 2) {
       for (const side of [-1, 1]) {
         box(
@@ -360,12 +325,6 @@ export function build(g: Simulation, low: boolean) {
       sign(ground, 'CARGO  07', x, 1.05, z + l / 2 + 0.04, 1.24, 0.41, gold)
     }
   }
-  box(ground, 0, 8.45, 68, 27, 1, 11, navy)
-  for (const s of [-1, 1])
-    for (let z = 63; z <= 73; z += 2)
-      box(ground, 8 * s, 7.83, z, 6, 0.13, 0.23, gold, true)
-  const roof = sign(ground, 'HANGAR 07', 0, 8.15, 62.3, 9, 1.5)
-  roof.rotation.y = pi
   for (let z = -46; z >= -64; z -= 3) {
     box(ground, 0, 5.91, z, 8, 0.17, 0.22, blue, true)
     for (const s of [-1, 1])
@@ -736,7 +695,6 @@ export function build(g: Simulation, low: boolean) {
     roll = 0
   function update(cam: T.Camera, dt: number, scene?: T.Scene) {
     const { p, driving: drive, yaw } = g
-    roof.visible = p.z < 54 || p.y > 10
     turbines.forEach((m, i) => {
       m.rotation.z = i * 0.8 + (g.settings.motion ? 0 : g.time * 0.44)
     })

@@ -1,3 +1,4 @@
+import { buildingView } from './buildingView'
 import { drawDeck } from './apron'
 import { useEffect, useRef } from 'react'
 import * as T from 'three'
@@ -10,6 +11,7 @@ type Face = {
   y: number[]
   depth: number
   color: string
+  tile?: ReturnType<typeof buildingView>
   tex?: HTMLCanvasElement
   effect?: 'ground' | 'lamp' | 'rotor' | 'shadow' | 'rim'
 }
@@ -361,7 +363,13 @@ export function paint(
         )
     }
   }
+  for (const group of world.children)
+    if (group instanceof T.Group && group.visible && group.userData.facility) {
+      const tile = buildingView(group, cam, w, h, F)
+      if (tile) list.push({ tile, depth: tile.depth, color: '', x: [], y: [] })
+    }
   world.traverseVisible((m) => {
+    if (m.userData.facilityMesh) return
     if (m instanceof T.InstancedMesh) {
       for (let i = 0; i < m.count; i++) {
         m.getMatrixAt(i, inst)
@@ -371,6 +379,11 @@ export function paint(
   })
   list.sort((a, b) => b.depth - a.depth)
   for (const v of list) {
+    if (v.tile) {
+      const { canvas, left, top, width, height } = v.tile
+      c.drawImage(canvas, 0, 0, width, height, left, top, width, height)
+      continue
+    }
     const { x, y, color, tex } = v
     if (tex) {
       // Keep type aligned to the face, including during the docking orbit.

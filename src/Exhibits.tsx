@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import {
   Check,
   ChevronRight,
+  ChevronLeft,
   Code2,
   Github,
   Clapperboard,
@@ -353,12 +354,57 @@ function FlightGallery() {
     </div>
   )
 }
+const tourOrder = [5, 2, 1, 0, 4, 3, 6]
+function CampusGallery({ visit }: { visit?: (site: number) => void }) {
+  const [current, show] = useState(0)
+  const index = tourOrder[current],
+    p = places[index]
+  const caption = [
+    'An office terrace shades the reception lobby.',
+    'A faceted radar dome sits above the blue-lit operations room.',
+    'A pair of assembly arms frame the workbench under the gantry.',
+    'A clear span between the trusses leaves a path for the drone.',
+    'A gold cup marks the competition archive on the west side of the runway.',
+    'A print mural wraps the studio. Behind the glass are design benches and a photography set.',
+    'Two dishes and a relay shelter sit below the signal mast.',
+  ][index]
+  const turn = (dir: number) =>
+    show((current + tourOrder.length + dir) % tourOrder.length)
+  return (
+    <div className="gallery campus-gallery">
+      <div className="still">
+        <img src={'/campus-' + p.id + '.webp'} alt={caption} />
+        <span>
+          ISLAND TOUR · {current + 1} / {tourOrder.length}
+        </span>
+      </div>
+      <div className="between">
+        <button aria-label="Previous building" onClick={() => turn(-1)}>
+          <ChevronLeft />
+        </button>
+        <strong aria-live="polite">{p.name}</strong>
+        <button aria-label="Next building" onClick={() => turn(1)}>
+          <ChevronRight />
+        </button>
+      </div>
+      <p>{caption}</p>
+      {visit && (
+        <button className="btn campus-visit" onClick={() => visit(index)}>
+          <Drone />
+          Fly here
+        </button>
+      )}
+    </div>
+  )
+}
 export function Portfolio({
   id,
   select,
   lab,
   demo,
+  visit,
 }: {
+  visit?: (index: number) => void
   demo?: (mode: 'flight' | 'drive') => void
   id: string
   select: (id: string) => void
@@ -477,10 +523,7 @@ export function Portfolio({
               <strong>2ND</strong>KIIT FEST 9.0
             </div>
           ) : id === 'studio' ? (
-            <div className="poster graphic">
-              <img src="/mark.svg" alt="" />
-              SENTINEL 07 <small>Website artwork</small>
-            </div>
+            <CampusGallery visit={visit} />
           ) : (
             <div className="poster contact">
               <RadioTower />

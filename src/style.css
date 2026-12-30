@@ -1727,3 +1727,27 @@ dialog[aria-label='Portfolio'] .close {
     font-size: 0.86rem;
   }
 }
+
+.campus-gallery .between {
+  padding: 12px 12px 0;
+  text-align: center;
+}
+.campus-gallery .between button {
+  min-width: 44px;
+  min-height: 44px;
+  background: #182d3c;
+  color: var(--cyan);
+  border-radius: 6px;
+}
+.campus-gallery .between button:hover {
+  background: #244452;
+}
+.campus-gallery p {
+  margin-top: 5px;
+  min-height: 3.3em;
+}
+.campus-visit {
+  width: calc(100% - 32px);
+  margin: 0 16px 16px;
+  color: var(--cyan);
+}
