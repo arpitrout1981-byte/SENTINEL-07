@@ -61,7 +61,11 @@ export function scenery(
   const coast = new T.Texture()
   coast.wrapS = T.MirroredRepeatWrapping
   coast.colorSpace = T.SRGBColorSpace
-  const common = { coast: { value: coast }, loaded: { value: 0 } }
+  const common = {
+    uTime: { value: 0 },
+    coast: { value: coast },
+    loaded: { value: 0 },
+  }
   const sky = new T.Mesh(
     new T.SphereGeometry(480, 36, 22),
     new T.ShaderMaterial({
@@ -72,37 +76,43 @@ export function scenery(
     void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `varying vec3 dir;
     ${sample}
-    void main(){gl_FragColor=vec4(horizon(normalize(dir)),1.);
+    uniform float uTime;
+    void main(){
+      vec3 d=normalize(dir);
+      vec3 colour=horizon(d);
+      // Intersect an unbounded sea analytically. No finite water mesh can
+      // expose a far edge when climbing above the pier or looking seaward.
+      if(d.y<0.){
+        float reach=(cameraPosition.y+3.)/max(.002,-d.y);
+        vec2 p=cameraPosition.xz+d.xz*reach;
+        float a=sin(p.y*1.8+.5*sin(p.x+uTime)+uTime*.9);
+        float b=cos(p.x*.8+sin(p.y*4.2+uTime*.8)+p.y*.74);
+        vec3 n=normalize(vec3(.026*a,1.,.034*(a+b)));
+        vec3 ref=reflect(d,n);
+        float rim=max(abs(p.x)-71.,abs(p.y+9.)-97.);
+        float foam=exp(-.13*abs(rim-6.))*(.45+.27*a+.2*b);
+        vec3 sea=mix(vec3(.005,.044,.070),horizon(ref),.1+.71*pow(1.-abs(d.y),4.));
+        sea+=vec3(.065,.22,.23)*foam+vec3(.013,.023,.029)*(.8+a*.35+b*.44);
+        sea+=vec3(.58,.22,.053)*pow(max(0.,dot(ref,normalize(vec3(.38,.057,-.92)))),96.)*(.6+.3*a);
+        colour=mix(colour,sea,smoothstep(.0,.09,-d.y));
+      }
+      gl_FragColor=vec4(colour,1.);
       #include <colorspace_fragment>
     }`,
     }),
   )
   sky.renderOrder = -5
-  const water = new T.Mesh(
-    new T.PlaneGeometry(800, 800),
-    new T.ShaderMaterial({
-      uniforms: { ...common, uTime: { value: 0 } },
-      vertexShader: `varying vec3 world;
-    void main(){world=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}`,
-      fragmentShader: `varying vec3 world;
-    uniform float uTime;
-    ${sample}
-    void main(){
-      vec2 p=world.xz;
-      vec3 view=normalize(world-cameraPosition);
-      float a=sin(p.y*1.8+.5*sin(p.x+uTime)+uTime*.9);
-      float b=cos(p.x*.8+sin(p.y*4.2+uTime*.8)+p.y*.74);
-      vec3 n=normalize(vec3(.026*a,1.,.034*(a+b)));
-      vec3 ref=reflect(view,n);
-      vec3 col=mix(vec3(.004,.026,.048),horizon(ref),.16+.62*pow(1.-abs(view.y),4.));
-      gl_FragColor=vec4(col,1.);
-      #include <colorspace_fragment>
-    }`,
-    }),
+  // Keep the underwater parts of the cliff meshes behind the sea without
+  // imposing a finite edge on the water colour.
+  const oceanDepth = new T.Mesh(
+    new T.PlaneGeometry(820, 820),
+    new T.MeshBasicMaterial({ colorWrite: false }),
   )
-  water.rotation.x = -Math.PI / 2
-  water.position.y = -3
-  root.add(water, sky)
+  oceanDepth.rotation.x = -Math.PI / 2
+  oceanDepth.position.y = -3
+  oceanDepth.renderOrder = -4
+  oceanDepth.userData.substrate = true
+  root.add(sky, oceanDepth)
   const road = runway.material as T.MeshStandardMaterial
   const noise = low ? null : asphalt()
   road.metalness = 0.38
@@ -137,7 +147,7 @@ export function scenery(
   return {
     update(cam: T.Camera, scene?: T.Scene) {
       sky.position.copy(cam.position)
-      water.material.uniforms.uTime.value = g.settings.motion ? 0 : g.time
+      common.uTime.value = g.settings.motion ? 0 : g.time
       road.roughness = g.settings.effects ? 0.73 : 1
       if (scene) scene.environment = g.settings.effects && env ? env : null
     },

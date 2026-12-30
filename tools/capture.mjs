@@ -120,3 +120,31 @@ console.log(
     ' seconds under ' +
     dir,
 )
+
+if (process.argv.includes('--aerial')) {
+  const flight = new Simulation('free')
+  const island = build(flight, true)
+  island.root.userData.backdrop = scene.root.userData.backdrop
+  const views = [
+    [0, 36, 80, 0],
+    [55, 36, 72, -0.67],
+    [-63, 36, 45, -1.57],
+    [26, 36, -100, Math.PI],
+    [0, 36, 0, 0],
+    [0, 4, 59, 0],
+    [11, 36, -101, 0],
+    [-53, 15, 6, -0.98],
+  ]
+  for (const [i, [x, y, z, yaw]] of views.entries()) {
+    flight.p = { x, y, z }
+    flight.yaw = yaw
+    flight.rev++
+    island.update(cam, 1 / 60)
+    paint(ctx, cam, island.root, flight)
+    await writeFile(
+      dir + '/base-' + i + '.jpg',
+      canvas.toBuffer('image/jpeg', 93),
+    )
+  }
+  island.dispose()
+}

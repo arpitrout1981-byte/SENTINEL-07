@@ -1,5 +1,5 @@
 import { Box3, PerspectiveCamera, Ray, Vector3, type Camera } from 'three'
-import { clamp, floor, solids, type Simulation } from './sim.ts'
+import { clamp, floor, structures, parked, type Simulation } from './sim.ts'
 
 // Analytic critical damping keeps the camera independent of simulation cadence.
 class Spring {
@@ -20,7 +20,7 @@ class Spring {
     return this.value
   }
 }
-const blockers = solids.map(([x, y, z, w, h, d]) =>
+const blockers = [...structures, parked].map(([x, y, z, w, h, d]) =>
   new Box3()
     .setFromCenterAndSize(new Vector3(x, y + h / 2, z), new Vector3(w, h, d))
     .expandByScalar(0.14),
@@ -69,7 +69,13 @@ export function chaseCamera(g: Simulation) {
     const distance =
       (5.35 + 1.75 * blend - 0.72 * flyBy - 0.95 * handover) *
       (1 + portrait * 0.57)
-    const height = 1.87 + 0.47 * blend - 0.72 * flyBy + 0.52 * coast
+    const aerial = driving ? 0 : ease((p.y - 8) / 28)
+    const height =
+      1.87 +
+      0.47 * blend -
+      0.72 * flyBy +
+      0.52 * coast +
+      aerial * (1.8 + portrait)
     const center = p.y + (driving ? 1.35 : 0)
     pivot.set(p.x, center, p.z)
     to.set(
@@ -80,7 +86,7 @@ export function chaseCamera(g: Simulation) {
     const focus = 1 - Math.max(flyBy, coast, handover)
     aim.set(
       p.x + s * focus * 5.4,
-      center + 0.37 - 0.54 * blend,
+      center + 0.37 - 0.54 * blend - aerial * 1.03,
       p.z - c * focus * 5.4,
     )
     if (g.first) {
@@ -103,7 +109,10 @@ export function chaseCamera(g: Simulation) {
       ray.direction.subVectors(cam.position, pivot).normalize()
       let length = pivot.distanceTo(cam.position)
       for (const box of blockers)
-        if (ray.intersectBox(box, hit))
+        if (
+          !(box === blockers.at(-1) && (driving || dock)) &&
+          ray.intersectBox(box, hit)
+        )
           length = Math.min(length, Math.max(0.2, pivot.distanceTo(hit) - 0.1))
       ray.at(length, cam.position)
       cam.position.y = Math.max(

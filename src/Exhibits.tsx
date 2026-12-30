@@ -619,6 +619,7 @@ export function Console({
   )
 }
 type MapProps = {
+  aerial: () => void
   records: RecordsData
   g: Simulation | null
   go: (mode: Mode, l?: Level, i?: number, instant?: boolean) => void
@@ -628,6 +629,7 @@ type MapProps = {
   lab: () => void
 }
 export function IslandMap({
+  aerial,
   g,
   records,
   go,
@@ -726,6 +728,7 @@ export function IslandMap({
             ['Rover', () => go('drive')],
             ['AEGIS', lab],
             ['Free flight', () => go('free')],
+            ['Aerial view', aerial],
             ['Time trial', race],
           ] as const
         ).map(([name, action]) => (

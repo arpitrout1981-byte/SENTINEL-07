@@ -251,6 +251,11 @@ export const project = {
 export const sections = [places[0], project, ...places.slice(1)] as const
 export const gallery = [
   [
+    'Base',
+    'aerial',
+    'The 36 m view over the station. Each new installation shares its footprint with the collision system.',
+  ],
+  [
     'Takeoff',
     'takeoff',
     'FALCON-07 above the runway with blue front and pink rear propellers.',

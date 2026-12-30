@@ -1,11 +1,20 @@
 import R from '@dimforge/rapier3d-compat'
-import { pos, landing, relay, solids, type Detector } from './sim.ts'
+import {
+  pos,
+  landing,
+  relay,
+  structures,
+  guard,
+  parked,
+  clearance,
+  type Detector,
+} from './sim.ts'
 let init: Promise<void> | undefined
 export async function createDetector(): Promise<Detector> {
   await (init ??= R.init())
   const world = new R.World(pos(0, 0, 0)),
     q = { x: 0, y: 0, z: 0, w: 1 }
-  for (const [x, y, z, w, h, l] of solids)
+  for (const [x, y, z, w, h, l] of structures)
     world.createCollider(
       R.ColliderDesc.cuboid(w / 2, h / 2, l / 2).setTranslation(
         x,
@@ -21,13 +30,27 @@ export async function createDetector(): Promise<Detector> {
     ),
   )
   world.step()
-  const drone = new R.Ball(0.53),
-    rover = new R.Cuboid(1.54, 0.72, 1.54),
+  // Covers every rotor, antenna and battery at the simulation's pitch
+  // and bank limits. The rounded plan lets the craft rotate safely in place.
+  const drone = new R.Cylinder(1.3, guard),
+    rover = new R.Cylinder(1.76, 2.92),
     point = new R.Ball(0.05)
   return {
     blocked(p, driving) {
+      if (!driving) {
+        const [x, , z, w, h, l] = parked
+        if (p.y < clearance(p)) return true
+        if (
+          p.y - 1.04 <= h &&
+          Math.hypot(
+            Math.max(0, Math.abs(p.x - x) - w / 2),
+            Math.max(0, Math.abs(p.z - z) - l / 2),
+          ) <= guard
+        )
+          return true
+      }
       return !!world.intersectionWithShape(
-        driving ? pos(p.x, p.y + 0.83, p.z) : p,
+        pos(p.x, p.y + (driving ? 1.72 : 0.26), p.z),
         q,
         driving ? rover : drone,
         R.QueryFilterFlags.EXCLUDE_SENSORS,

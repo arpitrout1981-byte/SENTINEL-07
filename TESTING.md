@@ -15,6 +15,13 @@ The production command type-checks TypeScript and bundles the app with Vite.
 
 The camera suite projects the vehicle into landscape and portrait views at simulated render rates of 20, 30 and 60 frames per second. It checks wall clearance, reduced motion, first-person view, ramp width and chassis attitude. It also checks gallery files, unique deep links and map count. These synthetic rates are inputs to the tests.
 
+## Rotor clearance and station review
+
+- The clearance tests sample spinning blade edges at pitch, bank and heading limits. They check high-speed approaches to walls, rooftop and mast descent, ramp edges, tunnel lights, the rover, gate frames and the docking sequence.
+- The fixture test queries Rapier for each new on-base obstacle. Aerial start and recovery are checked at 36 m.
+- Run `npm run capture -- --aerial` and `npm run capture -- --aerial --portrait` to reproduce the wide and narrow views. Check the runway, reverse heading, coastline and open sea in the numbered base frames.
+- In desktop Chromium with the software renderer, launched Aerial view from the island map and checked the 36 m readout. Travelled to Robotics, held forward into the workshop approach and observed the rotor clearance warning and a stop at zero speed.
+
 ## Guided tour review
 
 - Captured the full approach to the telemetry exercise in landscape and portrait with the software renderer. The automated run reached the relay at 24.90 seconds of simulation time with Rapier enabled.

@@ -1717,3 +1717,13 @@ dialog[aria-label='Portfolio'] .close {
     margin-top: 19px;
   }
 }
+
+@media (max-width: 520px) {
+  .strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .strip button {
+    font-size: 0.86rem;
+  }
+}

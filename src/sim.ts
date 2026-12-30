@@ -1,3 +1,4 @@
+import { fixtures, type Bounds } from './station.ts'
 import { places, defaults, type Level, type Settings } from './content.ts'
 export type Mode = 'flight' | 'drive' | 'free' | 'race'
 export type Phase = Mode | 'dock' | 'console' | 'restore' | 'finish' | 'result'
@@ -9,7 +10,7 @@ export const angle = (v: number) => Math.atan2(Math.sin(v), Math.cos(v))
 export const distance = (p: Point, b: Point) =>
   Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z)
 export const path = [pos(0, 4, 39), pos(0, 4, 17), pos(0, 4, -5)]
-export const landing = pos(0, 3.5, -21),
+export const landing = pos(0, 3.95, -21),
   relay = pos(0, 0, -78)
 export const course = [
   pos(-19, 6, 25),
@@ -61,6 +62,63 @@ export const solids = [
   [-6, 0, -21, 2, 2, 2],
   [7, 0, 19, 3, 2, 2],
 ]
+// Envelope of the complete swept rotor disks, independent of yaw. Including
+// the offset from the origin makes this conservative even while banking.
+export const rotor = { armX: 1, armZ: 0.78, y: 0.33, radius: 0.65 }
+export const guard =
+  Math.hypot(Math.hypot(rotor.armX, rotor.armZ) + rotor.radius, 0.44) + 0.09
+export const maxAltitude = 36
+export const dockHeight = 1.76
+export const parked: Bounds = [0, 0, landing.z, 4.02, 2.53, 4.2]
+export const structures: Bounds[] = [
+  ...solids.slice(0, 7).flatMap(([x, , z, , h], i): Bounds[] => {
+    if (i === 6)
+      return [
+        [x, 0, z, 14, 30.4, 11.3],
+        [x, 30.4, z, 0.8, 5.72, 0.8],
+      ]
+    if (i === 3)
+      return [
+        [x, 7.73, z, 27, 1.28, 11.1],
+        [0, 7.38, 62.3, 9.1, 1.55, 0.12],
+      ]
+    return [
+      [x, 0, z + 0.1, 14.65, h + 0.68, 11.92],
+      [x, h, z, 4.1, 2.15, 3.1],
+      [x + 1, h + 2, z, 0.31, 2.2, 0.31],
+    ]
+  }),
+  ...solids
+    .slice(7)
+    .map(([x, y, z, w, h, d]): Bounds => [
+      x,
+      y,
+      z,
+      w + 0.14,
+      h + 0.07,
+      d + 0.14,
+    ]),
+  [4, 4.18, -77, 4.05, 1.06, 0.15],
+  [0, 5.7, -45.85, 8.1, 1.4, 0.12],
+  [0, 5.8, -55, 9, 0.21, 18.3],
+  [-4.47, 0, -55, 0.17, 5.8, 18.25],
+  [4.47, 0, -55, 0.17, 5.8, 18.25],
+  ...fixtures,
+]
+for (const side of [-1, 1]) {
+  for (let z = -80; z < 77; z += 13)
+    structures.push([58 * side, 0, z, 0.46, 4.13, 0.46])
+  for (let z = -78; z < 74; z += 5)
+    structures.push([6.55 * side, 0, z, 0.56, 0.37, 0.99])
+}
+// Highest terrain under any part of the horizontal footprint. The ramp
+// has a triangular cross-section and spans x = -4.5 to 4.5.
+export function clearance(p: Point) {
+  const dx = Math.max(0, Math.abs(p.x) - 4.5)
+  const reach = Math.sqrt(Math.max(0, guard * guard - dx * dx))
+  const top = dx > guard ? 0 : floor(clamp(-38, p.z - reach, p.z + reach))
+  return 1.34 + top
+}
 export function facing(a: Point, b: Point) {
   return Math.atan2(b.x - a.x, a.z - b.z)
 }
@@ -69,6 +127,23 @@ export function gateAngle(i: number) {
     p = course[i - 1] ?? start,
     n = course[i + 1] ?? pos(19, 6, 50)
   return facing(p, g) + angle(facing(g, n) - facing(p, g)) / 2
+}
+// Compute distance in gate coordinates to the torus centreline. The extra
+// thickness includes the white mounts and the sign above each opening.
+export function hitsFrame(p: Point, g: Point, yaw: number, r: number) {
+  const dx = p.x - g.x,
+    dz = p.z - g.z,
+    dy = p.y - g.y
+  const along = dx * Math.sin(yaw) - dz * Math.cos(yaw)
+  if (Math.abs(along) > guard + 0.43) return false
+  const side = dx * Math.cos(yaw) + dz * Math.sin(yaw)
+  const rim = Math.hypot(side, dy) - r
+  const sign = Math.hypot(
+    along,
+    Math.max(0, Math.abs(side) - 2),
+    Math.max(0, Math.abs(dy - r - 0.91) - 0.57),
+  )
+  return Math.hypot(along, rim) < guard + 0.425 || sign < guard + 0.04
 }
 // Test the segment against the plane, then the circular opening, in gate space.
 export function crossing(a: Point, b: Point, g: Point, yaw: number, r: number) {
@@ -146,7 +221,7 @@ export class Simulation {
   get radius() {
     return !this.race
       ? 3.4
-      : { Rookie: 4.3, Intermediate: 3.15, Expert: 2.35 }[this.level]
+      : { Rookie: 4.3, Intermediate: 3.15, Expert: 2.85 }[this.level]
   }
   get goal() {
     if (this.race) return course[Math.min(5, this.gate)]
@@ -185,7 +260,9 @@ export class Simulation {
       return this.gate === 0
         ? 'Fly through the blue ring.'
         : 'Fly through ring ' + (this.gate + 1) + ' of 3.'
-    return this.dwell > 0 ? 'Hold position to dock.' : 'Hover over the rover.'
+    return this.dwell > 0
+      ? 'Hold position to dock.'
+      : 'Hover over the rover at 4 m.'
   }
   clear() {
     this.keys.clear()
@@ -211,6 +288,15 @@ export class Simulation {
     this.dwell = 0
     this.change(this.phase)
     this.notify('Position recovered.')
+  }
+  overlook() {
+    this.change('free')
+    this.mode = 'free'
+    this.guided = this.first = this.tour = false
+    this.destination = -1
+    this.p = pos(55, maxAltitude, 72)
+    this.checkpoint = { ...this.p }
+    this.yaw = this.safeYaw = -0.67
   }
   guideTo(i: number, instant = false) {
     this.destination = i
@@ -243,20 +329,40 @@ export class Simulation {
           : 'Follow the illuminated route.',
       )
   }
+  blocked(point: Point) {
+    if (this.detect?.blocked(point, this.driving)) return true
+    if (this.driving || this.mode === 'free') return false
+    const route = this.race ? course : path
+    for (let i = this.gate; i < route.length; i++) {
+      if (hitsFrame(point, route[i], this.race ? gateAngle(i) : 0, this.radius))
+        return true
+    }
+    return false
+  }
   step(dt: number) {
-    if (this.paused) return
+    if (this.paused || dt <= 0) return
+    // Keep the travel distance of any individual obstacle check below 0.4 m.
+    if (dt > 1 / 60) {
+      const n = Math.ceil(dt * 60)
+      for (let i = 0; i < n; i++) this.step(dt / n)
+      return
+    }
     this.time += dt
     this.phaseTime += dt
     this.msgTime -= dt
     if (this.phase === 'dock') {
-      const t = clamp(this.phaseTime / 2.4, 0, 1),
-        k = t * t * (3 - 2 * t)
+      const t = clamp(this.phaseTime / 2.4, 0, 1)
+      // First align over the deck, then lower vertically between the masts.
+      const a = clamp(t / 0.44, 0, 1),
+        b = clamp((t - 0.44) / 0.56, 0, 1)
+      const k = a * a * (3 - 2 * a),
+        h = b * b * (3 - 2 * b)
       this.p = pos(
         this.dockFrom.x * (1 - k),
-        this.dockFrom.y * (1 - k) + 1.68 * k,
+        this.dockFrom.y * (1 - h) + dockHeight * h,
         this.dockFrom.z * (1 - k) + landing.z * k,
       )
-      this.yaw *= 1 - dt * 4
+      this.yaw *= 1 - a
       if (t >= 1) {
         this.effect(true)
         this.p = pos(0, 0, landing.z)
@@ -383,25 +489,36 @@ export class Simulation {
     }
     for (const axis of ['x', 'z', 'y'] as const) {
       const before = p[axis]
+      if (!v[axis]) continue
       p[axis] += v[axis] * dt
       if (d) p.y = floor(p.z, p.x)
-      else p.y = clamp(p.y, 0.84 + floor(p.z, p.x), 36)
+      else if (axis === 'y') {
+        const y = clamp(p.y, clearance(p), maxAltitude)
+        if (y !== p.y) v.y = 0
+        p.y = y
+      }
       if (
         Math.abs(p.x) > (d ? 12 : 66) ||
         p.z < -102 ||
         p.z > 84 ||
-        this.detect?.blocked(p, d)
+        (!this.detect && !d && p.y < clearance(p)) ||
+        this.blocked(p)
       ) {
         p[axis] = before
         v[axis] = 0
         if (d) p.y = floor(p.z, p.x)
         if (!this.msg || this.msgTime < 0)
-          this.notify('Obstacle · Steer clear or recover', 1)
+          this.notify(
+            d
+              ? 'Obstacle · Steer clear or recover'
+              : 'Rotor clearance · Move away',
+            1,
+          )
       }
     }
     this.speed = Math.hypot(v.x, v.z, v.y)
-    this.tilt = (v.z * c - v.x * s) * 0.022
-    this.bank = -(v.x * c + v.z * s) * 0.031 - turn * 0.095
+    this.tilt = clamp((v.z * c - v.x * s) * 0.022, -0.36, 0.36)
+    this.bank = clamp(-(v.x * c + v.z * s) * 0.031 - turn * 0.095, -0.5, 0.5)
     if (this.phase === 'free') {
       if (
         !this.guided &&
@@ -420,7 +537,11 @@ export class Simulation {
     }
     if (!goal) return
     if (this.phase === 'flight' && this.gate === 3) {
-      const zone = this.inZone(false)
+      const zone =
+        this.inZone(false) &&
+        Math.hypot(p.x - landing.x, p.z - landing.z) < 1.65 &&
+        p.y >= 3.62 &&
+        p.y <= 5.35
       this.dwell = zone && this.speed < 4 ? this.dwell + dt : 0
       if (this.dwell > 0.65) {
         this.first = false

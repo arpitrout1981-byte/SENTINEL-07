@@ -1,3 +1,5 @@
+import { apron, width, depth } from './apron'
+import { decor } from './station'
 import { useEffect, useMemo } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as T from 'three'
@@ -10,6 +12,8 @@ import {
   path,
   gateAngle,
   landing,
+  dockHeight,
+  rotor,
   clamp,
   floor,
   support,
@@ -148,37 +152,105 @@ export function build(g: Simulation, low: boolean) {
     seed = (seed * 16807) % 2147483647
     return seed / 2147483647
   }
-  box(ground, 0, -2.6, -9, 139, 5, 192, '#374455')
-  for (let i = 0; i < 160; i++) {
-    const side = i % 2,
-      x = side ? rand() * 142 - 71 : i % 4 === 0 ? 72 : -72,
-      z = side ? (i % 4 === 1 ? 89 : -107) : rand() * 198 - 107
+  const foundation = box(ground, 0, -2.6, -9, 140, 5, 192, '#374455')
+  foundation.userData.substrate = true
+  const pavement = apron(low ? 7 : 11)
+  const paint = new T.CanvasTexture(pavement)
+  paint.colorSpace = T.SRGBColorSpace
+  paint.anisotropy = 4
+  const atlas = new T.Mesh(
+    new T.PlaneGeometry(width, depth),
+    new T.MeshStandardMaterial({ map: paint, roughness: 0.8 }),
+  )
+  atlas.rotation.x = -pi / 2
+  atlas.position.set(0, -0.018, -9)
+  atlas.userData.substrate = true
+  root.userData.apron = pavement
+  root.add(atlas)
+  const foliage = new T.ConeGeometry(0.5, 1, 7)
+  for (const {
+    box: [x, y, z, w, h, d],
+    colour,
+    lit,
+    shape,
+    detail,
+  } of decor) {
+    if (low && detail) continue
     box(
       ground,
       x,
-      -2,
+      y + h / 2,
       z,
-      3 + rand() * 5,
-      2 + rand() * 2,
-      4 + rand() * 6,
-      steel,
+      w,
+      h,
+      d,
+      colour,
+      lit,
+      shape === 'cone' ? foliage : shape === 'cylinder' ? cy : cube,
+    )
+  }
+  // Breakwaters lie beyond even the maximum flight envelope.
+  const coast = group(root)
+  for (let i = 0; i < 176; i++) {
+    const side = i % 2 ? 1 : -1,
+      along = i % 4 < 2
+    const x = along ? side * (75 + rand() * 4) : rand() * 144 - 72
+    const z = along ? rand() * 202 - 110 : -9 + side * (101 + rand() * 4)
+    if (along && Math.abs(z - (side > 0 ? -34 : 21)) < 8) continue
+    const boulder = box(
+      coast,
+      x,
+      -2.66,
+      z,
+      2.3 + rand() * 3.9,
+      1.3 + rand() * 2.5,
+      2.8 + rand() * 3.4,
+      rand() > 0.5 ? '#263848' : '#425260',
       false,
       rock,
     )
+    boulder.rotation.y = rand() * pi
   }
-  for (let i = -3; i < 4; i++)
-    for (let j = -5; j <= 3; j++) {
+  // Outlying headlands and marine lights give the horizon depth from above.
+  const turbines: T.Group[] = []
+  for (let i = 0; i < 12; i++) {
+    const a = ((i + 0.38) * pi) / 6
+    const x = 167 * Math.sin(a),
+      z = 187 * Math.cos(a) - 9
+    for (let k = -2; k <= 2; k++) {
       box(
-        ground,
-        20 * i,
-        -0.07,
-        j * 20 + 5,
-        19.9,
-        0.1,
-        19.85,
-        rand() > 0.5 ? '#455362' : '#424f5c',
+        coast,
+        x + k * 9,
+        -6,
+        z + Math.sin(k * 3.7) * 11,
+        13 + rand() * 9,
+        6 + rand() * 6,
+        11 + rand() * 10,
+        k % 2 ? '#233d48' : '#314b56',
+        false,
+        rock,
       )
     }
+    if (i % 2 === 1) continue
+    const mastX = x + 10
+    box(coast, mastX, 11.75, z, 1.16, 29.5, 1.16, '#a4bbbf', false, cy)
+    box(coast, mastX, 26.35, z, 2.9, 1.7, 2.9, steel)
+    box(coast, mastX, 27.37, z, 0.56, 0.5, 0.56, '#ff5f46', true)
+    const part = group(root, mastX, 26.35, z + (z < 0 ? 1.55 : -1.55))
+    turbines.push(part)
+    for (let j = 0; j < 3; j++) {
+      const t = (j * 2 * pi) / 3
+      rod(
+        part,
+        [0, 0, 0],
+        [Math.cos(t) * 11, Math.sin(t) * 11, 0],
+        0.61,
+        '#c3d3d1',
+      )
+    }
+    batch(part)
+  }
+  batch(coast)
   const runway = box(ground, 0, 0, -7, 16, 0.08, 162, '#23303c')
   const atmosphere = scenery(root, g, low, runway)
   const reflections = low ? null : runwayLights(root)
@@ -438,7 +510,7 @@ export function build(g: Simulation, low: boolean) {
       rod(drone, [0, 0, 0], [x, 0.02, z * 0.78], 0.19, black)
       box(drone, x, 0.125, z * 0.78, 0.34, 0.36, 0.34, steel, false, cy)
       box(drone, x, 0.18, z * 0.78, 0.354, 0.06, 0.354, color, true, cy)
-      const r = group(drone, x, 0.33, z * 0.78)
+      const r = group(drone, x * rotor.armX, rotor.y, z * rotor.armZ)
       box(drone, x, -0.09, z * 0.78, 0.28, 0.1, 0.28, navy, false, cy)
       box(drone, x, 0.267, z * 0.78, 0.32, 0.05, 0.32, black, false, cy)
       rod(
@@ -456,7 +528,7 @@ export function build(g: Simulation, low: boolean) {
         steel,
       )
       const disc = new T.Mesh(
-        new T.CircleGeometry(0.65, 32),
+        new T.CircleGeometry(rotor.radius, 32),
         new T.MeshBasicMaterial({
           color,
           transparent: true,
@@ -664,7 +736,10 @@ export function build(g: Simulation, low: boolean) {
     roll = 0
   function update(cam: T.Camera, dt: number, scene?: T.Scene) {
     const { p, driving: drive, yaw } = g
-    roof.visible = p.z < 54
+    roof.visible = p.z < 54 || p.y > 10
+    turbines.forEach((m, i) => {
+      m.rotation.z = i * 0.8 + (g.settings.motion ? 0 : g.time * 0.44)
+    })
     camera(cam, dt)
     atmosphere.update(cam, scene)
     if (reflections) reflections.visible = g.settings.effects
@@ -679,6 +754,9 @@ export function build(g: Simulation, low: boolean) {
     pads.forEach((o, i) => {
       o.visible = g.mode === 'free'
       o.rotation.y = -yaw
+      // The hovering map label dissolves as the pilot approaches the pad.
+      o.children[1].visible =
+        Math.hypot(p.x - o.position.x, p.z - o.position.z) > 6
       if (g.destination === i && !g.settings.motion)
         o.position.y = Math.sin(g.time * 2) * 0.18 + 0.2
     })
@@ -728,7 +806,7 @@ export function build(g: Simulation, low: boolean) {
     treads.instanceMatrix.needsUpdate = true
     if (drive) {
       drone.position
-        .set(0, 1.64, 0)
+        .set(0, dockHeight - 0.04, 0)
         .applyQuaternion(rover.quaternion)
         .add(rover.position)
       drone.quaternion.copy(rover.quaternion)

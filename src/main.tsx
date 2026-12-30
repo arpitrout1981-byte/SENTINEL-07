@@ -501,6 +501,7 @@ function App() {
     sim.tour = sim.guided = tour
     if (index !== undefined) sim.guideTo(index, instant)
     setGame(sim)
+    return sim
   }
   const end =
     g && ['result', 'console', 'finish'].includes(g.phase) ? g.phase : ''
@@ -841,8 +842,9 @@ function App() {
               </div>
               <h2>Controls</h2>
               <p>
-                Line up with the blue rings. Hover above the rover to dock, then
-                drive through the tunnel to the relay.
+                Centre the drone in each ring to clear all four propellers.
+                Hover above the rover at 4 m to dock, then drive through the
+                tunnel to the relay.
               </p>
               <div className="keygrid">
                 {[
@@ -991,6 +993,7 @@ function App() {
               records={records}
               g={g}
               go={launch}
+              aerial={() => launch('free').overlook()}
               select={exhibit}
               race={() => sub('race')}
               resume={close}

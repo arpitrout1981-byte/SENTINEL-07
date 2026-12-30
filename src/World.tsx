@@ -15,7 +15,7 @@ import {
   landing,
   relay,
   pad,
-  solids,
+  structures,
   type Simulation,
 } from './sim'
 const Island = lazy(() => import('./Island'))
@@ -73,7 +73,7 @@ function Radar({ g }: { g: Simulation }) {
       }
       c.fillStyle = '#3b515d'
       c.fillRect(-4, -84, 8, 150)
-      for (const [x, y, z, width, , l] of solids) {
+      for (const [x, y, z, width, , l] of structures) {
         c.fillStyle = y ? '#29455588' : '#06121a'
         c.fillRect(x - width / 2, z - l / 2, width, l)
       }

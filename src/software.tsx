@@ -1,3 +1,4 @@
+import { drawDeck } from './apron'
 import { useEffect, useRef } from 'react'
 import * as T from 'three'
 import { build } from './Island'
@@ -43,7 +44,7 @@ export function paint(
   cam.updateMatrixWorld()
   world.updateMatrixWorld()
   const horizon =
-    h * 0.5 + (F * cam.matrixWorld.elements[6]) / cam.matrixWorld.elements[5]
+    h * 0.5 - (F * cam.matrixWorld.elements[9]) / cam.matrixWorld.elements[5]
   const background = world.userData.backdrop
   const sky = c.createLinearGradient(0, 0, 0, h)
   sky.addColorStop(0, '#0e2843')
@@ -75,12 +76,42 @@ export function paint(
       c.restore()
     }
   }
+  // Continue the distant panorama down to the near water in every bearing.
+  // The runway and all the scenery are projected over this layer.
+  const ocean = c.createLinearGradient(0, horizon, 0, Math.max(horizon + 1, h))
+  ocean.addColorStop(0, '#253f5000')
+  ocean.addColorStop(0.12, '#344d61ea')
+  ocean.addColorStop(0.5, '#133649')
+  ocean.addColorStop(1, '#0a2535')
+  c.fillStyle = ocean
+  c.fillRect(0, horizon, w, h)
+  const sun = Math.cos(yaw) < 0 ? Math.PI - 0.39 : 0.39
+  const lightX =
+    w / 2 + F * Math.atan2(Math.sin(sun - yaw), Math.cos(sun - yaw))
+  const sunFacing = lightX > -100 && lightX < w + 100
+  for (let i = 0; i < 630; i++) {
+    const t = ((i + 1) / 630) ** 1.48
+    const x = w * ((i * 0.61803399) % 1)
+    const shimmer = g.settings.motion ? 0 : Math.sin(i * 4.7 + g.time) * 3
+    c.fillStyle = i % 2 ? '#9acced26' : '#09263454'
+    c.fillRect(x, horizon + t * (h - horizon) + shimmer, 1 + t * 31, 1 + t)
+    if (sunFacing && i % 3 === 0) {
+      c.fillStyle = t < 0.2 ? '#ffc88684' : '#ffae772b'
+      c.fillRect(
+        lightX + Math.sin(i * 5.6) * t * 110 + shimmer,
+        horizon + t * (h - horizon),
+        4 + t * 29,
+        1 + t,
+      )
+    }
+  }
+  if (world.userData.apron) drawDeck(c, cam, world.userData.apron, F)
   const list: Face[] = [],
     view = new T.Matrix4(),
     combined = new T.Matrix4(),
     inst = new T.Matrix4()
   function renderMesh(mesh: T.Mesh, model: T.Matrix4) {
-    if (mesh.geometry.type === 'DodecahedronGeometry') return
+    if (mesh.userData.substrate) return
     const m = view.multiplyMatrices(cam.matrixWorldInverse, model).elements
     const z = -m[14],
       width = Math.hypot(m[0], m[1], m[2]),
@@ -89,14 +120,9 @@ export function paint(
     const material = mesh.material as T.MeshStandardMaterial,
       kind = mesh.geometry.type
     if (kind === 'PlaneGeometry' && z < 1.8) return
+    if (kind === 'SphereGeometry' || !material.color) return
     if (
-      kind === 'SphereGeometry' ||
-      kind === 'DodecahedronGeometry' ||
-      !material.color
-    )
-      return
-    if (
-      z > 165 ||
+      z > 285 ||
       z < -Math.max(width, height, depth) ||
       ((Math.max(width, height, depth) * F) / z < 0.75 &&
         z > 0 &&
@@ -123,7 +149,11 @@ export function paint(
         -(m[2] * x + m[6] * y + m[10] * d + m[14]),
       ]
     }
-    const fog = clamp((z - 28) / 158, 0, 0.82)
+    const fog = clamp(
+      (z - 28) / 220,
+      0,
+      kind === 'DodecahedronGeometry' ? 0.24 : 0.68,
+    )
     const lamp =
       light &&
       height <= 0.31 &&
@@ -131,7 +161,7 @@ export function paint(
       depth < 1.1 &&
       kind === 'BoxGeometry' &&
       (width > 0.35 || width < 0.19)
-    const ground = kind === 'BoxGeometry' && depth > 100 && width > 1
+    const ground = kind === 'BoxGeometry' && depth > 100 && width > 10
     function face(
       v: P[],
       shade: number,
@@ -205,7 +235,31 @@ export function paint(
                   : undefined,
       })
     }
-    if (kind === 'CircleGeometry') {
+    if (kind === 'ConeGeometry' || kind === 'DodecahedronGeometry') {
+      if (z < 0.3 || Math.abs(m[12]) > (z * w) / (2 * F) + width * 1.8) return
+      const stone = kind === 'DodecahedronGeometry'
+      const r = stone ? 0.88 : 0.5
+      const edge = (i: number, scale: number, y: number) =>
+        p([
+          r * scale * Math.sin((i * Math.PI) / 3),
+          y,
+          r * scale * Math.cos((i * Math.PI) / 3),
+        ])
+      const apex = p([0, stone ? 0.94 : 0.5, 0])
+      const sea = (-3 - model.elements[13]) / height
+      const top = (i: number) =>
+        edge(i, 0.56, 0.55 + 0.2 * Math.cos(i * 2.094 + model.elements[12]))
+      for (let i = 0; i < 6; i++) {
+        if (stone) {
+          face(
+            [edge(i, 1, sea), edge(i + 1, 1, sea), top(i + 1), top(i)],
+            0.37 + 0.083 * i,
+          )
+          face([top(i), top(i + 1), apex], 0.82 + 0.08 * i)
+        } else
+          face([edge(i, 1, -0.5), edge(i + 1, 1, -0.5), apex], 0.68 + 0.13 * i)
+      }
+    } else if (kind === 'CircleGeometry') {
       const radius = (mesh.geometry as T.CircleGeometry).parameters.radius
       face(
         Array.from({ length: 24 }, (_, i) =>
@@ -219,7 +273,10 @@ export function paint(
         base === 0x03090e ? 210 : 0,
         false,
       )
-    } else if (kind === 'CylinderGeometry' && z < 13) {
+    } else if (
+      kind === 'CylinderGeometry' &&
+      (z < 13 || (width > 3.5 && z < 110))
+    ) {
       const edge = (y: number): P[] =>
         Array.from({ length: 10 }, (_, i) =>
           p([
@@ -245,7 +302,7 @@ export function paint(
         width > 8.9 && width < 9.1 && depth > 8 && height < 0.16
           ? 195
           : width > 100
-            ? 800
+            ? 200
             : depth > 100
               ? width > 1
                 ? 520
@@ -365,7 +422,7 @@ export function paint(
       c.fillStyle = road
       c.fillRect(0, 0, w, h)
       if (g.settings.effects) {
-        const center = w * 0.5 + F * Math.sin(0.39 - yaw)
+        const center = lightX
         const tint = c.createRadialGradient(
           center,
           horizon,
@@ -374,7 +431,7 @@ export function paint(
           horizon,
           h * 0.71,
         )
-        tint.addColorStop(0, '#ffb36399')
+        tint.addColorStop(0, '#ffb36366')
         tint.addColorStop(1, '#de854000')
         c.fillStyle = tint
         c.fillRect(0, 0, w, h)
